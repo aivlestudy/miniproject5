@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: re_view
+  config:
+    import: optional:file:.env[.properties]
   datasource:
     url: ${DB_URL}  # jdbc:postgresql://<supabase-host>:5432/postgres
     username: ${DB_USERNAME}
