@@ -1,3 +1,13 @@
+server:
+  port: 8080
+
 spring:
   application:
     name: re_view
+  datasource:
+    url: ${DB_URL}  # jdbc:postgresql://<supabase-host>:5432/postgres
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate  # 스키마는 Flyway(db/migration)가 관리
