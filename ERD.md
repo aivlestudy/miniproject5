@@ -599,3 +599,6 @@ AI 표지(6.7)와 기록 이미지(7.8)는 지금 프론트처럼 동기 방식�
 | 9 | 월별 캘린더 조회 | `BOOK_CALENDAR`에 `member_id` 없음 | 7.3·7.4가 항상 `USER_BOOK` 조인 | `USER_BOOK(member_id)` 인덱스, 커지면 `member_id` 역정규화 |
 | 10 | 별점 범위 | `rating smallint`만 | API 검사만으로 1\~5 보장 | `CHECK (rating BETWEEN 1 AND 5)` |
 | 11 | 삭제 전파 | FK 삭제 규칙 없음 | 4.5·6.5의 연쇄 삭제를 서버 코드가 맡아야 함 | `USER_BOOK` 하위 FK에 `ON DELETE CASCADE` |
+
+## 10. ERD 사진
+<img width="1111" height="801" alt="스크린샷 2026-12-04 오후 4 26 55" src="https://github.com/user-attachments/assets/de4aee19-bc23-4198-be5a-8f6f8af7470b" />
