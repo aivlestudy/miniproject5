@@ -7,9 +7,7 @@ import com.team14.re_view.dto.CalendarCreateRequest;
 import com.team14.re_view.dto.CalendarResponse;
 import com.team14.re_view.dto.CalendarUpdateRequest;
 import com.team14.re_view.dto.MonthlyCalendarResponse;
-import com.team14.re_view.dto.ReadingStatsResponse;
 import com.team14.re_view.repository.BookCalendarRepository;
-import com.team14.re_view.repository.UserBookRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -26,12 +24,12 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class BookCalendarService {
     private final BookCalendarRepository bookCalendarRepository;
-    private final UserBookRepository userBookRepository;
+    private final UserBookService userBookService;
 
     // 7.1 기록 작성
     @Transactional
     public CalendarResponse create(Long memberId, Long userBookId, CalendarCreateRequest request) {
-        UserBook userBook = getOwnedUserBook(memberId, userBookId);
+        UserBook userBook = userBookService.getOwnedUserBook(memberId, userBookId);
 
         BookCalendar calendar = new BookCalendar();
         calendar.setUserBook(userBook);
@@ -52,7 +50,7 @@ public class BookCalendarService {
 
     // 7.2 책별 기록: 읽은 날짜 내림차순
     public List<CalendarResponse> findByUserBook(Long memberId, Long userBookId) {
-        getOwnedUserBook(memberId, userBookId);
+        userBookService.getOwnedUserBook(memberId, userBookId);
         return bookCalendarRepository.findByUserBook_IdOrderByReadingDateDescIdDesc(userBookId).stream()
                 .map(CalendarResponse::from)
                 .toList();
@@ -104,35 +102,12 @@ public class BookCalendarService {
         bookCalendarRepository.delete(getOwnedCalendar(memberId, calendarId));
     }
 
-    // 6.3 서재 상세의 독서 통계: B의 12번 API가 본인 서재인지 확인한 뒤 호출
-    public ReadingStatsResponse getStats(Long userBookId) {
-        return bookCalendarRepository.findStatsByUserBookId(userBookId);
-    }
-
-    // 6.4(B의 13번): 기록이 있는 책을 WANT_TO_READ로 되돌리면 422. 본인 서재인지 확인한 뒤 호출
-    public boolean hasRecords(Long userBookId) {
-        return bookCalendarRepository.existsByUserBook_Id(userBookId);
-    }
-
-    // 6.5(B의 14번): 서재 삭제 전에 받아 D의 deleteImage(url)로 파일을 지움. 기록 행은 DB CASCADE로 함께 삭제됨
-    public List<String> findAiImageUrls(Long userBookId) {
-        return bookCalendarRepository.findAiImageUrlsByUserBookId(userBookId);
-    }
-
     // D(기록 이미지)가 재사용: 없으면 404, 다른 회원의 기록이면 403
     public BookCalendar getOwnedCalendar(Long memberId, Long calendarId) {
         BookCalendar calendar = bookCalendarRepository.findById(calendarId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "독서 기록을 찾을 수 없습니다."));
         checkOwner(calendar.getUserBook(), memberId);
         return calendar;
-    }
-
-    // shortcut: B의 getOwnedUserBook(memberId, userBookId)가 머지되면 그것으로 교체
-    private UserBook getOwnedUserBook(Long memberId, Long userBookId) {
-        UserBook userBook = userBookRepository.findById(userBookId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "서재에 없는 책입니다."));
-        checkOwner(userBook, memberId);
-        return userBook;
     }
 
     private void checkOwner(UserBook userBook, Long memberId) {
