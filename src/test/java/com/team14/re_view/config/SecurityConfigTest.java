@@ -1,0 +1,106 @@
+package com.team14.re_view.config;
+
+import com.team14.re_view.controller.BookCalendarController;
+import com.team14.re_view.controller.MemberController;
+import com.team14.re_view.dto.auth.ReissueResponse;
+import com.team14.re_view.service.BookCalendarService;
+import com.team14.re_view.service.MemberService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest({BookCalendarController.class, MemberController.class})
+@Import({SecurityConfig.class, JwtConfig.class, WebConfig.class})
+@TestPropertySource(properties = "JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+class SecurityConfigTest {
+    @Autowired MockMvc mockMvc;
+    @Autowired JwtEncoder jwtEncoder;
+    @MockitoBean BookCalendarService bookCalendarService;
+    @MockitoBean MemberService memberService;
+
+    String token(String tokenType, Instant expiresAt) {
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject("7")
+                .issuedAt(expiresAt.minus(Duration.ofMinutes(30)))
+                .expiresAt(expiresAt)
+                .claim("token_type", tokenType)
+                .build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .getTokenValue();
+    }
+
+    @Test
+    void 액세스_토큰의_회원ID가_컨트롤러로_전달된다() throws Exception {
+        when(bookCalendarService.findDaily(7L, LocalDate.of(2026, 12, 4))).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/calendars/daily?date=2026-12-04")
+                        .header("Authorization", "Bearer " + token("access", Instant.now().plusSeconds(60))))
+                .andExpect(status().isOk());
+
+        verify(bookCalendarService).findDaily(7L, LocalDate.of(2026, 12, 4));
+    }
+
+    @Test
+    void 토큰이_없거나_잘못되면_401_UNAUTHORIZED() throws Exception {
+        String refresh = token("refresh", Instant.now().plusSeconds(60));
+        String expired = token("access", Instant.now().minus(Duration.ofHours(1)));
+
+        mockMvc.perform(get("/api/v1/calendars/1"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("WWW-Authenticate", "Bearer"))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        for (String bad : List.of(refresh, expired, "not-a-jwt")) {
+            mockMvc.perform(get("/api/v1/calendars/1").header("Authorization", "Bearer " + bad))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        }
+        verifyNoInteractions(bookCalendarService);
+    }
+
+    @Test
+    void 인증_경로는_만료된_토큰이_붙어_있어도_통과한다() throws Exception {
+        when(memberService.reissue(any())).thenReturn(new ReissueResponse("Bearer", "a", 1800, "r"));
+
+        mockMvc.perform(post("/api/v1/auth/reissue")
+                        .header("Authorization", "Bearer " + token("access", Instant.now().minus(Duration.ofHours(1))))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"r\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void 프론트_CORS_사전요청은_토큰_없이_통과한다() throws Exception {
+        mockMvc.perform(options("/api/v1/calendars/1")
+                        .header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", "PATCH")
+                        .header("Access-Control-Request-Headers", "authorization,content-type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
+    }
+}
