@@ -17,11 +17,12 @@ import lombok.Setter;
 public class Book {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "book_id")
     private Long id;
-    @Column(nullable = false, length = 30)
+    @Column(nullable = false, length = 200)
     @NotBlank(message = "제목은 필수입니다.")
     private String title;
-    @Column(nullable = false, length = 10)
+    @Column(nullable = false, length = 200)
     @NotBlank(message = "저자는 필수입니다.")
     private String author;
 }
