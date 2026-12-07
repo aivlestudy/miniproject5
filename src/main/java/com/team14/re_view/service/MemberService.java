@@ -1,0 +1,131 @@
+package com.team14.re_view.service;
+
+import com.team14.re_view.repository.MemberRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import com.team14.re_view.domain.Member;
+import com.team14.re_view.dto.auth.SignupRequest;
+import com.team14.re_view.dto.auth.SignupResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import com.team14.re_view.dto.auth.LoginRequest;
+import com.team14.re_view.dto.auth.LoginResponse;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import com.team14.re_view.dto.auth.ReissueRequest;
+import com.team14.re_view.dto.auth.ReissueResponse;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class MemberService {
+    private final MemberRepository memberRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtEncoder jwtEncoder;
+    private final JwtDecoder jwtDecoder;
+
+
+    private static final Duration ACCESS_TOKEN_TTL = Duration.ofMinutes(30);
+    private static final Duration REFRESH_TOKEN_TTL = Duration.ofDays(14);
+
+
+    @Transactional
+    public SignupResponse signup(SignupRequest request){
+        if(memberRepository.existsByEmail(request.email())){
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "DUPLICATE_EMAIL");
+        }
+
+        Member member = new Member();
+        member.setEmail(request.email());
+        member.setPasswordHash(passwordEncoder.encode(request.password()));
+
+        Member savedMember = memberRepository.save(member);
+
+        return new SignupResponse(savedMember.getId(), savedMember.getEmail());
+    }
+
+    @Transactional(readOnly = true)
+    public LoginResponse login(LoginRequest request) {
+        Member member = authenticate(request);
+
+        String accessToken = issueToken(member.getId(), "access", ACCESS_TOKEN_TTL);
+        String refreshToken = issueToken(member.getId(), "refresh", REFRESH_TOKEN_TTL);
+
+        return new LoginResponse(
+                member.getId(),
+                member.getEmail(),
+                "Bearer",
+                accessToken,
+                ACCESS_TOKEN_TTL.toSeconds(),
+                refreshToken
+        );
+    }
+    @Transactional(readOnly = true)
+    public ReissueResponse reissue(ReissueRequest request) {
+        long memberId;
+        try {
+            Jwt jwt = jwtDecoder.decode(request.refreshToken());
+
+            if (!"refresh".equals(jwt.getClaimAsString("token_type"))
+                    || jwt.getExpiresAt() == null
+                    || !jwt.getExpiresAt().isAfter(Instant.now())) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+            }
+
+            memberId = Long.parseLong(jwt.getSubject());
+        } catch (BadJwtException | NumberFormatException ex) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+        }
+
+        if (!memberRepository.existsById(memberId)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+        }
+
+        return new ReissueResponse(
+                "Bearer",
+                issueToken(memberId, "access", ACCESS_TOKEN_TTL),
+                ACCESS_TOKEN_TTL.toSeconds(),
+                issueToken(memberId, "refresh", REFRESH_TOKEN_TTL)
+        );
+    }
+
+
+
+    private Member authenticate(LoginRequest request){
+        Member member = memberRepository.findByEmail(request.email()).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"));
+
+        if(!passwordEncoder.matches(request.password(), member.getPasswordHash())){
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
+        }
+        return member;
+    }
+    private String issueToken(Long memberId, String tokenType, Duration ttl) {
+        Instant now = Instant.now();
+
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject(memberId.toString())
+                .issuedAt(now)
+                .expiresAt(now.plus(ttl))
+                .id(UUID.randomUUID().toString())
+                .claim("token_type", tokenType)
+                .build();
+
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+
+        return jwtEncoder.encode(JwtEncoderParameters.from(header, claims))
+                .getTokenValue();
+    }
+
+
+}
