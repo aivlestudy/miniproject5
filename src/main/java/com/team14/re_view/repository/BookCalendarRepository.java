@@ -23,4 +23,9 @@ public interface BookCalendarRepository extends JpaRepository<BookCalendar, Long
             + "count(c), coalesce(sum(c.pagesRead), 0L), coalesce(sum(c.readingMinutes), 0L), max(c.readingDate))"
             + " from BookCalendar c where c.userBook.id = :userBookId")
     ReadingStatsResponse findStatsByUserBookId(Long userBookId);
+
+    boolean existsByUserBook_Id(Long userBookId);
+
+    @Query("select c.aiImageUrl from BookCalendar c where c.userBook.id = :userBookId and c.aiImageUrl is not null")
+    List<String> findAiImageUrlsByUserBookId(Long userBookId);
 }
