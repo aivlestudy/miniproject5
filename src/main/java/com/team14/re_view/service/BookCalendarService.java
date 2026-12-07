@@ -7,6 +7,7 @@ import com.team14.re_view.dto.CalendarCreateRequest;
 import com.team14.re_view.dto.CalendarResponse;
 import com.team14.re_view.dto.CalendarUpdateRequest;
 import com.team14.re_view.dto.MonthlyCalendarResponse;
+import com.team14.re_view.dto.ReadingStatsResponse;
 import com.team14.re_view.repository.BookCalendarRepository;
 import com.team14.re_view.repository.UserBookRepository;
 import lombok.RequiredArgsConstructor;
@@ -101,6 +102,11 @@ public class BookCalendarService {
     @Transactional
     public void delete(Long memberId, Long calendarId) {
         bookCalendarRepository.delete(getOwnedCalendar(memberId, calendarId));
+    }
+
+    // 6.3 서재 상세의 독서 통계: B의 12번 API가 본인 서재인지 확인한 뒤 호출
+    public ReadingStatsResponse getStats(Long userBookId) {
+        return bookCalendarRepository.findStatsByUserBookId(userBookId);
     }
 
     // D(기록 이미지)가 재사용: 없으면 404, 다른 회원의 기록이면 403
