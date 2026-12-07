@@ -3,13 +3,17 @@ package com.team14.re_view.controller;
 import com.team14.re_view.dto.CalendarCreateRequest;
 import com.team14.re_view.dto.CalendarResponse;
 import com.team14.re_view.dto.CalendarUpdateRequest;
+import com.team14.re_view.dto.MonthlyCalendarResponse;
 import com.team14.re_view.service.BookCalendarService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 
@@ -34,6 +38,20 @@ public class BookCalendarController {
     public List<CalendarResponse> findByUserBook(@RequestHeader(MEMBER_ID) Long memberId,
                                                  @PathVariable Long userBookId) {
         return bookCalendarService.findByUserBook(memberId, userBookId);
+    }
+
+    // 예: /calendars/monthly?yearMonth=2026-12
+    @GetMapping("/calendars/monthly")
+    public MonthlyCalendarResponse findMonthly(@RequestHeader(MEMBER_ID) Long memberId,
+                                               @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth yearMonth) {
+        return bookCalendarService.findMonthly(memberId, yearMonth);
+    }
+
+    // 예: /calendars/daily?date=2026-12-04
+    @GetMapping("/calendars/daily")
+    public List<CalendarResponse> findDaily(@RequestHeader(MEMBER_ID) Long memberId,
+                                            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return bookCalendarService.findDaily(memberId, date);
     }
 
     @GetMapping("/calendars/{calendarId}")

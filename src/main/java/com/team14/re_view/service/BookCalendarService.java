@@ -6,6 +6,7 @@ import com.team14.re_view.domain.UserBook;
 import com.team14.re_view.dto.CalendarCreateRequest;
 import com.team14.re_view.dto.CalendarResponse;
 import com.team14.re_view.dto.CalendarUpdateRequest;
+import com.team14.re_view.dto.MonthlyCalendarResponse;
 import com.team14.re_view.repository.BookCalendarRepository;
 import com.team14.re_view.repository.UserBookRepository;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 
 // shortcut: 에러는 임시로 ResponseStatusException(상태 코드만 맞춤), 3일차 BusinessException(ErrorCode.X)가 머지되면 교체
@@ -50,6 +53,20 @@ public class BookCalendarService {
     public List<CalendarResponse> findByUserBook(Long memberId, Long userBookId) {
         getOwnedUserBook(memberId, userBookId);
         return bookCalendarRepository.findByUserBook_IdOrderByReadingDateDescIdDesc(userBookId).stream()
+                .map(CalendarResponse::from)
+                .toList();
+    }
+
+    // 7.3 월별 캘린더
+    public MonthlyCalendarResponse findMonthly(Long memberId, YearMonth yearMonth) {
+        List<BookCalendar> records = bookCalendarRepository.findAllByMemberAndDateRange(
+                memberId, yearMonth.atDay(1), yearMonth.atEndOfMonth());
+        return MonthlyCalendarResponse.of(yearMonth, records);
+    }
+
+    // 7.4 하루 기록
+    public List<CalendarResponse> findDaily(Long memberId, LocalDate date) {
+        return bookCalendarRepository.findAllByMemberAndDateRange(memberId, date, date).stream()
                 .map(CalendarResponse::from)
                 .toList();
     }
