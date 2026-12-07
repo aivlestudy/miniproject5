@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import com.team14.re_view.domain.Member;
 import com.team14.re_view.dto.auth.SignupRequest;
 import com.team14.re_view.dto.auth.SignupResponse;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -42,15 +44,22 @@ public class MemberService {
 
     @Transactional
     public SignupResponse signup(SignupRequest request){
-        if(memberRepository.existsByEmail(request.email())){
+        String email = normalizeEmail(request.email());
+        if(memberRepository.existsByEmail(email)){
             throw new ResponseStatusException(HttpStatus.CONFLICT, "DUPLICATE_EMAIL");
         }
 
         Member member = new Member();
-        member.setEmail(request.email());
+        member.setEmail(email);
         member.setPasswordHash(passwordEncoder.encode(request.password()));
 
-        Member savedMember = memberRepository.save(member);
+        Member savedMember;
+        try {
+            savedMember = memberRepository.save(member);
+        } catch (DataIntegrityViolationException ex) {
+            // 동시 가입 요청이 exists 검사를 함께 통과한 경우 DB UNIQUE 제약이 막아준다
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "DUPLICATE_EMAIL");
+        }
 
         return new SignupResponse(savedMember.getId(), savedMember.getEmail());
     }
@@ -77,9 +86,8 @@ public class MemberService {
         try {
             Jwt jwt = jwtDecoder.decode(request.refreshToken());
 
-            if (!"refresh".equals(jwt.getClaimAsString("token_type"))
-                    || jwt.getExpiresAt() == null
-                    || !jwt.getExpiresAt().isAfter(Instant.now())) {
+            // 만료·서명 검사는 JwtDecoder 기본 검증기가 한다
+            if (!"refresh".equals(jwt.getClaimAsString("token_type"))) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
             }
 
@@ -103,13 +111,17 @@ public class MemberService {
 
 
     private Member authenticate(LoginRequest request){
-        Member member = memberRepository.findByEmail(request.email()).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"));
+        Member member = memberRepository.findByEmail(normalizeEmail(request.email())).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"));
 
         if(!passwordEncoder.matches(request.password(), member.getPasswordHash())){
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
         }
         return member;
     }
+    private static String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+
     private String issueToken(Long memberId, String tokenType, Duration ttl) {
         Instant now = Instant.now();
 
