@@ -1,15 +1,14 @@
 package com.team14.re_view.controller;
 
-import com.team14.re_view.domain.Book;
-import com.team14.re_view.repository.BookRepository;
+import com.team14.re_view.domain.Category;
+import com.team14.re_view.dto.BookResponse;
+import com.team14.re_view.dto.BookSearchResponse;
 import com.team14.re_view.service.BookService;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
-import java.util.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequiredArgsConstructor
@@ -17,13 +16,20 @@ import java.util.*;
 public class BookController {
     private final BookService bookService;
 
+    // 예: /books?keyword=데미안&page=0&size=20
     @GetMapping
-    public List<Book> getAll(){
-        return bookService.findAll();
+    public BookSearchResponse search(@RequestParam(required = false) String isbn,
+                                     @RequestParam(required = false) String title,
+                                     @RequestParam(required = false) String author,
+                                     @RequestParam(required = false) String keyword,
+                                     @RequestParam(required = false) Category category,
+                                     @RequestParam(defaultValue = "0") @Min(0) int page,
+                                     @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return bookService.search(isbn, title, author, keyword, category, page, size);
     }
 
-    @GetMapping("/{book_id}")
-    public Book getBook(@PathVariable("book_id") Long bookId){
-        return bookService.findById(bookId);
+    @GetMapping("/{bookId}")
+    public BookResponse findById(@AuthenticationPrincipal Long memberId, @PathVariable Long bookId) {
+        return bookService.findById(memberId, bookId);
     }
 }
