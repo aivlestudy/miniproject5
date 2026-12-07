@@ -4,6 +4,7 @@ import com.team14.re_view.domain.*;
 import com.team14.re_view.dto.UserBookCreateRequest;
 import com.team14.re_view.dto.UserBookResponse;
 import com.team14.re_view.dto.UserBookUpdateRequest;
+import com.team14.re_view.repository.BookCalendarRepository;
 import com.team14.re_view.repository.BookRepository;
 import com.team14.re_view.repository.BookReviewRepository;
 import com.team14.re_view.repository.MemberRepository;
@@ -27,9 +28,9 @@ class UserBookServiceTest {
     BookReviewRepository reviewRepository = mock(BookReviewRepository.class);
     BookRepository bookRepository = mock(BookRepository.class);
     MemberRepository memberRepository = mock(MemberRepository.class);
-    BookCalendarService calendarService = mock(BookCalendarService.class);
+    BookCalendarRepository calendarRepository = mock(BookCalendarRepository.class);
     UserBookService service = new UserBookService(
-            userBookRepository, reviewRepository, bookRepository, memberRepository, calendarService);
+            userBookRepository, reviewRepository, bookRepository, memberRepository, calendarRepository);
 
     LocalDate today = LocalDate.now();
     LocalDateTime created = LocalDateTime.of(2026, 12, 1, 9, 0);
@@ -99,7 +100,7 @@ class UserBookServiceTest {
     @Test
     void 독서_기록이_있는_책을_읽고_싶은_책으로_되돌리면_422() {
         UserBook userBook = stored(ReadingStatus.READING, LocalDate.of(2026, 11, 1), null);
-        when(calendarService.hasRecords(10L)).thenReturn(true);
+        when(calendarRepository.existsByUserBook_Id(10L)).thenReturn(true);
 
         assertThatThrownBy(() -> patchStatus(ReadingStatus.WANT_TO_READ))
                 .isInstanceOfSatisfying(ResponseStatusException.class,

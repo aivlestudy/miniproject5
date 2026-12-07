@@ -8,6 +8,7 @@ import com.team14.re_view.domain.UserBook;
 import com.team14.re_view.dto.UserBookCreateRequest;
 import com.team14.re_view.dto.UserBookResponse;
 import com.team14.re_view.dto.UserBookUpdateRequest;
+import com.team14.re_view.repository.BookCalendarRepository;
 import com.team14.re_view.repository.BookRepository;
 import com.team14.re_view.repository.BookReviewRepository;
 import com.team14.re_view.repository.MemberRepository;
@@ -29,7 +30,8 @@ public class UserBookService {
     private final BookReviewRepository bookReviewRepository;
     private final BookRepository bookRepository;
     private final MemberRepository memberRepository;
-    private final BookCalendarService bookCalendarService;
+    // 캘린더는 이 서비스의 getOwnedUserBook을 쓰므로, 여기서는 서비스가 아닌 저장소를 직접 씀 (순환 참조 방지)
+    private final BookCalendarRepository bookCalendarRepository;
 
     // 6.1 책 꽂기 (9.6.2)
     @Transactional
@@ -69,7 +71,7 @@ public class UserBookService {
     @Transactional(readOnly = true)
     public UserBookResponse findById(Long memberId, Long userBookId) {
         UserBook userBook = getOwnedUserBook(memberId, userBookId);
-        return UserBookResponse.from(userBook, getReview(userBookId), bookCalendarService.getStats(userBookId));
+        return UserBookResponse.from(userBook, getReview(userBookId), bookCalendarRepository.findStatsByUserBookId(userBookId));
     }
 
     // 6.4 수정: 보낸 필드만 바꿈
@@ -85,7 +87,7 @@ public class UserBookService {
             review.setContent(request.content());
         }
         if (request.readingStatus() != null) {
-            if (request.readingStatus() == ReadingStatus.WANT_TO_READ && bookCalendarService.hasRecords(userBookId)) {
+            if (request.readingStatus() == ReadingStatus.WANT_TO_READ && bookCalendarRepository.existsByUserBook_Id(userBookId)) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "독서 기록이 있는 책은 읽고 싶은 책으로 되돌릴 수 없습니다.");
             }
             changeStatus(userBook, request.readingStatus());
@@ -95,13 +97,13 @@ public class UserBookService {
     }
 
     // 6.5 삭제: 리뷰·독서 기록은 DB CASCADE로 함께 삭제됨
-    // shortcut: AI 이미지 파일 삭제는 D의 deleteImage(url)가 머지되면 bookCalendarService.findAiImageUrls로 받아 호출
+    // shortcut: AI 이미지 파일 삭제는 D의 deleteImage(url)가 머지되면 bookCalendarRepository.findAiImageUrlsByUserBookId로 받아 호출
     @Transactional
     public void delete(Long memberId, Long userBookId) {
         userBookRepository.delete(getOwnedUserBook(memberId, userBookId));
     }
 
-    // 없으면 404, 다른 회원의 서재면 403
+    // 서재 항목 권한 확인 (내 서재·캘린더 공용): 없으면 404, 다른 회원의 서재면 403
     public UserBook getOwnedUserBook(Long memberId, Long userBookId) {
         UserBook userBook = userBookRepository.findById(userBookId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "서재에 없는 책입니다."));

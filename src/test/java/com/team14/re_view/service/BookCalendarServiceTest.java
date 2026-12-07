@@ -5,6 +5,9 @@ import com.team14.re_view.dto.CalendarCreateRequest;
 import com.team14.re_view.dto.CalendarResponse;
 import com.team14.re_view.dto.CalendarUpdateRequest;
 import com.team14.re_view.repository.BookCalendarRepository;
+import com.team14.re_view.repository.BookRepository;
+import com.team14.re_view.repository.BookReviewRepository;
+import com.team14.re_view.repository.MemberRepository;
 import com.team14.re_view.repository.UserBookRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -21,7 +24,10 @@ import static org.mockito.Mockito.*;
 class BookCalendarServiceTest {
     BookCalendarRepository calendarRepository = mock(BookCalendarRepository.class);
     UserBookRepository userBookRepository = mock(UserBookRepository.class);
-    BookCalendarService service = new BookCalendarService(calendarRepository, userBookRepository);
+    // 서재 권한 확인은 UserBookService.getOwnedUserBook이 하므로 실제 객체를 씀
+    UserBookService userBookService = new UserBookService(userBookRepository, mock(BookReviewRepository.class),
+            mock(BookRepository.class), mock(MemberRepository.class), calendarRepository);
+    BookCalendarService service = new BookCalendarService(calendarRepository, userBookService);
 
     UserBook userBook(Long ownerId, ReadingStatus status) {
         Member member = new Member();
