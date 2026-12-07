@@ -1,5 +1,7 @@
 package com.team14.re_view.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.team14.re_view.domain.AiImageStatus;
 import com.team14.re_view.domain.Book;
 import com.team14.re_view.domain.BookReview;
 import com.team14.re_view.domain.Category;
@@ -9,9 +11,11 @@ import com.team14.re_view.domain.UserBook;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+// ERD.md 6.0 UserBook. stats는 상세(6.3)에만 있음
 public record UserBookResponse(
         Long userBookId,
         Long bookId,
+        String isbn,
         String title,
         String author,
         Category category,
@@ -21,14 +25,25 @@ public record UserBookResponse(
         Integer rating,
         String content,
         String coverImageUrl,
+        AiImageStatus coverImageStatus,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        ReadingStatsResponse stats
 ) {
     public static UserBookResponse from(UserBook userBook, BookReview review) {
+        return from(userBook, review, null);
+    }
+
+    public static UserBookResponse from(UserBook userBook, BookReview review, ReadingStatsResponse stats) {
         Book book = userBook.getBook();
+        // 리뷰만 고치면 USER_BOOK 행은 UPDATE되지 않으므로 둘 중 늦은 시각 (6.0: 리뷰를 고칠 때도 갱신)
+        LocalDateTime updatedAt = review.getUpdatedAt().isAfter(userBook.getUpdatedAt())
+                ? review.getUpdatedAt() : userBook.getUpdatedAt();
         return new UserBookResponse(
                 userBook.getId(),
                 book.getId(),
+                book.getIsbn(),
                 book.getTitle(),
                 book.getAuthor(),
                 book.getCategory(),
@@ -38,8 +53,10 @@ public record UserBookResponse(
                 review.getRating(),
                 review.getContent(),
                 userBook.getCoverImageUrl(),
+                userBook.getCoverImageStatus(),
                 userBook.getCreatedAt(),
-                userBook.getUpdatedAt()
+                updatedAt,
+                stats
         );
     }
 }
