@@ -109,6 +109,16 @@ public class BookCalendarService {
         return bookCalendarRepository.findStatsByUserBookId(userBookId);
     }
 
+    // 6.4(B의 13번): 기록이 있는 책을 WANT_TO_READ로 되돌리면 422. 본인 서재인지 확인한 뒤 호출
+    public boolean hasRecords(Long userBookId) {
+        return bookCalendarRepository.existsByUserBook_Id(userBookId);
+    }
+
+    // 6.5(B의 14번): 서재 삭제 전에 받아 D의 deleteImage(url)로 파일을 지움. 기록 행은 DB CASCADE로 함께 삭제됨
+    public List<String> findAiImageUrls(Long userBookId) {
+        return bookCalendarRepository.findAiImageUrlsByUserBookId(userBookId);
+    }
+
     // D(기록 이미지)가 재사용: 없으면 404, 다른 회원의 기록이면 403
     public BookCalendar getOwnedCalendar(Long memberId, Long calendarId) {
         BookCalendar calendar = bookCalendarRepository.findById(calendarId)
