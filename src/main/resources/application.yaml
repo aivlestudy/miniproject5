@@ -1,5 +1,7 @@
 server:
   port: 8080
+  error:
+    include-message: always  # shortcut: 전역 예외 처리(BusinessException)가 머지되면 제거, 그때까지 ResponseStatusException 메시지를 프론트에 보여 줌
 
 spring:
   application:
@@ -10,6 +12,8 @@ spring:
     url: ${DB_URL}  # jdbc:postgresql://<supabase-host>:5432/postgres
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 3  # 공용 Supabase 세션 모드는 전체 15개 연결까지: 4명이 동시에 띄워도 12개
   jpa:
     hibernate:
       ddl-auto: validate  # 스키마는 Flyway(db/migration)가 관리
