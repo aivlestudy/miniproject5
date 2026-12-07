@@ -1,0 +1,183 @@
+package com.team14.re_view.service;
+
+import com.team14.re_view.domain.*;
+import com.team14.re_view.dto.UserBookCreateRequest;
+import com.team14.re_view.dto.UserBookResponse;
+import com.team14.re_view.dto.UserBookUpdateRequest;
+import com.team14.re_view.repository.BookRepository;
+import com.team14.re_view.repository.BookReviewRepository;
+import com.team14.re_view.repository.MemberRepository;
+import com.team14.re_view.repository.UserBookRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class UserBookServiceTest {
+    UserBookRepository userBookRepository = mock(UserBookRepository.class);
+    BookReviewRepository reviewRepository = mock(BookReviewRepository.class);
+    BookRepository bookRepository = mock(BookRepository.class);
+    MemberRepository memberRepository = mock(MemberRepository.class);
+    BookCalendarService calendarService = mock(BookCalendarService.class);
+    UserBookService service = new UserBookService(
+            userBookRepository, reviewRepository, bookRepository, memberRepository, calendarService);
+
+    LocalDate today = LocalDate.now();
+    LocalDateTime created = LocalDateTime.of(2026, 12, 1, 9, 0);
+
+    // 저장된 서재 항목(id 10, 회원 1)과 그 리뷰를 만들어 저장소가 돌려주게 함
+    UserBook stored(ReadingStatus status, LocalDate startedAt, LocalDate completedAt) {
+        Member member = new Member();
+        member.setId(1L);
+        UserBook userBook = new UserBook();
+        userBook.setId(10L);
+        userBook.setMember(member);
+        userBook.setBook(new Book());
+        userBook.setReadingStatus(status);
+        userBook.setStartedAt(startedAt);
+        userBook.setCompletedAt(completedAt);
+        BookReview review = new BookReview();
+        review.setUserBook(userBook);
+        stamp(userBook, created);
+        stamp(review, created);
+        when(userBookRepository.findById(10L)).thenReturn(Optional.of(userBook));
+        when(reviewRepository.findByUserBook_Id(10L)).thenReturn(Optional.of(review));
+        return userBook;
+    }
+
+    // @CreationTimestamp·@UpdateTimestamp는 DB 저장 때 채워지므로 테스트에서 직접 넣음
+    static void stamp(Object entity, LocalDateTime time) {
+        ReflectionTestUtils.setField(entity, "createdAt", time);
+        ReflectionTestUtils.setField(entity, "updatedAt", time);
+    }
+
+    UserBookResponse patchStatus(ReadingStatus status) {
+        return service.update(1L, 10L, new UserBookUpdateRequest(status, null, null));
+    }
+
+    @Test
+    void 읽는_중인_책을_완독하면_시작일은_두고_완독일을_오늘로() {
+        LocalDate started = LocalDate.of(2026, 11, 1);
+        stored(ReadingStatus.READING, started, null);
+
+        UserBookResponse res = patchStatus(ReadingStatus.COMPLETED);
+
+        assertThat(res.startedAt()).isEqualTo(started);
+        assertThat(res.completedAt()).isEqualTo(today);
+    }
+
+    @Test
+    void 읽고_싶은_책을_바로_완독하면_시작일도_완독일과_같은_날() {
+        stored(ReadingStatus.WANT_TO_READ, null, null);
+
+        UserBookResponse res = patchStatus(ReadingStatus.COMPLETED);
+
+        assertThat(res.startedAt()).isEqualTo(today);
+        assertThat(res.completedAt()).isEqualTo(today);
+    }
+
+    @Test
+    void 완독한_책을_다시_읽으면_완독일을_비운다() {
+        LocalDate started = LocalDate.of(2026, 11, 1);
+        stored(ReadingStatus.COMPLETED, started, LocalDate.of(2026, 11, 20));
+
+        UserBookResponse res = patchStatus(ReadingStatus.READING);
+
+        assertThat(res.startedAt()).isEqualTo(started);
+        assertThat(res.completedAt()).isNull();
+    }
+
+    @Test
+    void 독서_기록이_있는_책을_읽고_싶은_책으로_되돌리면_422() {
+        UserBook userBook = stored(ReadingStatus.READING, LocalDate.of(2026, 11, 1), null);
+        when(calendarService.hasRecords(10L)).thenReturn(true);
+
+        assertThatThrownBy(() -> patchStatus(ReadingStatus.WANT_TO_READ))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+        assertThat(userBook.getReadingStatus()).isEqualTo(ReadingStatus.READING);
+    }
+
+    @Test
+    void 기록이_없으면_읽고_싶은_책으로_되돌리고_날짜를_비운다() {
+        stored(ReadingStatus.READING, LocalDate.of(2026, 11, 1), null);
+
+        UserBookResponse res = patchStatus(ReadingStatus.WANT_TO_READ);
+
+        assertThat(res.startedAt()).isNull();
+        assertThat(res.completedAt()).isNull();
+    }
+
+    @Test
+    void 리뷰만_고쳐도_응답의_updatedAt은_리뷰_수정_시각() {
+        stored(ReadingStatus.COMPLETED, today, today);
+        BookReview review = reviewRepository.findByUserBook_Id(10L).orElseThrow();
+        LocalDateTime later = created.plusHours(1);
+        // flush 때 Hibernate가 리뷰의 updatedAt만 바꾸는 상황을 흉내 냄
+        doAnswer(inv -> { ReflectionTestUtils.setField(review, "updatedAt", later); return null; })
+                .when(reviewRepository).flush();
+
+        UserBookResponse res = service.update(1L, 10L, new UserBookUpdateRequest(null, 5, null));
+
+        assertThat(res.rating()).isEqualTo(5);
+        assertThat(res.updatedAt()).isEqualTo(later);
+    }
+
+    @Test
+    void 다른_회원의_서재는_403_없는_항목은_404() {
+        stored(ReadingStatus.READING, today, null);
+        when(userBookRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.findById(2L, 10L))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> service.delete(1L, 99L))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(userBookRepository, never()).delete(any());
+    }
+
+    @Test
+    void 책_꽂기는_상태를_보내면_그_상태로_안_보내면_완독으로() {
+        Member member = new Member();
+        member.setId(1L);
+        Book book = new Book();
+        book.setId(15L);
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
+        when(bookRepository.findById(15L)).thenReturn(Optional.of(book));
+        when(userBookRepository.findByMember_IdAndBook_Id(1L, 15L)).thenReturn(Optional.empty());
+        when(userBookRepository.save(any())).thenAnswer(inv -> { stamp(inv.getArgument(0), created); return inv.getArgument(0); });
+        when(reviewRepository.save(any())).thenAnswer(inv -> { stamp(inv.getArgument(0), created); return inv.getArgument(0); });
+
+        UserBookResponse want = service.create(1L, new UserBookCreateRequest(15L, ReadingStatus.WANT_TO_READ, 4, "읽고 싶은 책이라 등록했다."));
+        UserBookResponse def = service.create(1L, new UserBookCreateRequest(15L, null, 4, "읽고 싶은 책이라 등록했다."));
+
+        assertThat(want.readingStatus()).isEqualTo(ReadingStatus.WANT_TO_READ);
+        assertThat(want.startedAt()).isNull();
+        assertThat(def.readingStatus()).isEqualTo(ReadingStatus.COMPLETED);
+        assertThat(def.completedAt()).isEqualTo(today);
+    }
+
+    @Test
+    void 이미_서재에_있는_책을_꽂으면_409() {
+        Book book = new Book();
+        book.setId(15L);
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(new Member()));
+        when(bookRepository.findById(15L)).thenReturn(Optional.of(book));
+        when(userBookRepository.findByMember_IdAndBook_Id(1L, 15L)).thenReturn(Optional.of(new UserBook()));
+
+        assertThatThrownBy(() -> service.create(1L, new UserBookCreateRequest(15L, null, 4, "열 글자 넘는 감상문입니다.")))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verify(userBookRepository, never()).save(any());
+    }
+}
