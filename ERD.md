@@ -549,14 +549,14 @@ Refresh Token은 DB에 저장하지 않습니다(`REFRESH_TOKEN` 테이블 없�
       "recordCount": 1,
       "totalPagesRead": 32,
       "totalReadingMinutes": 45,
-      "books": [{ "userBookId": 101, "title": "데미안" }],
+      "books": [{ "userBookId": 101, "title": "데미안", "coverImageUrl": null }],
       "thumbnailUrl": null
     }
   ]
 }
 ```
 
-`thumbnailUrl`은 그날 기록 중 만들어진 첫 AI 이미지이며, 없으면 `BookCover`처럼 기본 색으로 표시합니다. 에러: 400 `INVALID_INPUT`
+`books[].coverImageUrl`은 그 책의 AI 표지(`USER_BOOK.cover_image_url`)이며, 칸에 표지를 겹쳐 보여 줄 때 씁니다. `thumbnailUrl`은 그날 기록 중 만들어진 첫 AI 이미지이고, 없으면 그날 읽은 책 중 첫 AI 표지입니다. 둘 다 없으면 `null`이며 `BookCover`처럼 기본 색으로 표시합니다. 에러: 400 `INVALID_INPUT`
 
 ### 7.4 하루 기록 — `GET /calendars/daily?date=2026-12-04`
 

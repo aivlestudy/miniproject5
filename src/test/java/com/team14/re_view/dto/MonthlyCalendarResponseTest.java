@@ -53,11 +53,26 @@ class MonthlyCalendarResponseTest {
         assertThat(dec4.totalPagesRead()).isEqualTo(50);
         assertThat(dec4.totalReadingMinutes()).isEqualTo(75);
         assertThat(dec4.books()).containsExactly(   // 같은 책은 한 번만, 처음 나온 순서
-                new MonthlyCalendarResponse.BookRef(101L, "데미안"),
-                new MonthlyCalendarResponse.BookRef(102L, "클린 코드"));
+                new MonthlyCalendarResponse.BookRef(101L, "데미안", null),
+                new MonthlyCalendarResponse.BookRef(102L, "클린 코드", null));
         assertThat(dec4.thumbnailUrl()).isEqualTo("https://img/2.png"); // 그날 첫 AI 이미지
 
         assertThat(res.days().get(1).thumbnailUrl()).isNull();
+    }
+
+    @Test
+    void AI_기록_이미지가_없으면_그날_읽은_책의_AI_표지를_썸네일로() {
+        UserBook demian = userBook(101L, "데미안");
+        UserBook cleanCode = userBook(102L, "클린 코드");
+        cleanCode.setCoverImageUrl("https://img/cover-102.png");
+        List<BookCalendar> records = List.of(
+                record(demian, 4, 10, 10, null),
+                record(cleanCode, 4, 10, 10, null));
+
+        MonthlyCalendarResponse.Day dec4 = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), records).days().get(0);
+
+        assertThat(dec4.thumbnailUrl()).isEqualTo("https://img/cover-102.png");
+        assertThat(dec4.books().get(1).coverImageUrl()).isEqualTo("https://img/cover-102.png");
     }
 
     @Test
