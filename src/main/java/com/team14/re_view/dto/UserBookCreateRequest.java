@@ -19,12 +19,12 @@ public record UserBookCreateRequest(
         // 비우면 COMPLETED (6.1)
         ReadingStatus readingStatus,
 
-        @NotNull
-        @Min(1)
-        @Max(5)
+        @NotNull(message = "별점은 필수입니다.")
+        @Min(value = 1, message = "별점은 1~5점입니다.")
+        @Max(value = 5, message = "별점은 1~5점입니다.")
         Integer rating,
 
-        @NotNull
+        @NotNull(message = "내용은 필수입니다.")
         @Pattern(regexp = UserBookUpdateRequest.CONTENT_RULE, message = "내용은 공백 제외 10~1000자로 입력하세요.")
         String content
 ) {
@@ -35,17 +35,17 @@ public record UserBookCreateRequest(
 
     // 1.3 도서 필드. isbn 형식은 서비스에서 Book.normalizeIsbn으로 검사
     public record NewBook(
-            @NotNull
+            @NotNull(message = "제목은 필수입니다.")
             @Pattern(regexp = NAME_RULE, message = "제목은 공백 제외 1~100자로 입력하세요.")
             String title,
 
-            @NotNull
+            @NotNull(message = "저자는 필수입니다.")
             @Pattern(regexp = NAME_RULE, message = "저자는 공백 제외 1~100자로 입력하세요.")
             String author,
 
             String isbn,
 
-            @NotNull
+            @NotNull(message = "카테고리는 필수입니다.")
             Category category
     ) {
         // 앞뒤 공백을 뺀 길이가 1~100자
