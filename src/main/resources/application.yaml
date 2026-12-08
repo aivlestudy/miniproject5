@@ -18,3 +18,8 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate  # 스키마는 Flyway(db/migration)가 관리
+    properties:
+      hibernate:
+        # 시각은 Java에서 Instant(응답은 UTC Z), DB의 TIMESTAMP 컬럼에는 기존 행과 같은 KST 벽시계로 저장
+        type.preferred_instant_jdbc_type: TIMESTAMP
+        jdbc.time_zone: Asia/Seoul

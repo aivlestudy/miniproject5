@@ -9,7 +9,7 @@ import com.team14.re_view.domain.ReadingStatus;
 import com.team14.re_view.domain.UserBook;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 // ERD.md 6.0 UserBook. stats는 상세(6.3)에만 있음
 public record UserBookResponse(
@@ -26,8 +26,8 @@ public record UserBookResponse(
         String content,
         String coverImageUrl,
         AiImageStatus coverImageStatus,
-        LocalDateTime createdAt,
-        LocalDateTime updatedAt,
+        Instant createdAt,
+        Instant updatedAt,
         @JsonInclude(JsonInclude.Include.NON_NULL)
         ReadingStatsResponse stats
 ) {
@@ -38,7 +38,7 @@ public record UserBookResponse(
     public static UserBookResponse from(UserBook userBook, BookReview review, ReadingStatsResponse stats) {
         Book book = userBook.getBook();
         // 리뷰만 고치면 USER_BOOK 행은 UPDATE되지 않으므로 둘 중 늦은 시각 (6.0: 리뷰를 고칠 때도 갱신)
-        LocalDateTime updatedAt = review.getUpdatedAt().isAfter(userBook.getUpdatedAt())
+        Instant updatedAt = review.getUpdatedAt().isAfter(userBook.getUpdatedAt())
                 ? review.getUpdatedAt() : userBook.getUpdatedAt();
         return new UserBookResponse(
                 userBook.getId(),

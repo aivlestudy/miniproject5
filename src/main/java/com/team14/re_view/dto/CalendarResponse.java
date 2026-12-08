@@ -4,7 +4,7 @@ import com.team14.re_view.domain.AiImageStatus;
 import com.team14.re_view.domain.BookCalendar;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 // ERD.md 7.0 Calendar 필드
 public record CalendarResponse(
@@ -17,8 +17,8 @@ public record CalendarResponse(
         String memo,
         String aiImageUrl,
         AiImageStatus aiImageStatus,
-        LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        Instant createdAt,
+        Instant updatedAt
 ) {
     public static CalendarResponse from(BookCalendar calendar) {
         return new CalendarResponse(

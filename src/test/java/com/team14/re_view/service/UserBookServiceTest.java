@@ -15,7 +15,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,7 +33,7 @@ class UserBookServiceTest {
             userBookRepository, reviewRepository, bookRepository, memberRepository, calendarRepository);
 
     LocalDate today = LocalDate.now();
-    LocalDateTime created = LocalDateTime.of(2026, 12, 1, 9, 0);
+    Instant created = Instant.parse("2026-12-01T00:00:00Z");
 
     // 저장된 서재 항목(id 10, 회원 1)과 그 리뷰를 만들어 저장소가 돌려주게 함
     UserBook stored(ReadingStatus status, LocalDate startedAt, LocalDate completedAt) {
@@ -56,7 +56,7 @@ class UserBookServiceTest {
     }
 
     // @CreationTimestamp·@UpdateTimestamp는 DB 저장 때 채워지므로 테스트에서 직접 넣음
-    static void stamp(Object entity, LocalDateTime time) {
+    static void stamp(Object entity, Instant time) {
         ReflectionTestUtils.setField(entity, "createdAt", time);
         ReflectionTestUtils.setField(entity, "updatedAt", time);
     }
@@ -122,7 +122,7 @@ class UserBookServiceTest {
     void 리뷰만_고쳐도_응답의_updatedAt은_리뷰_수정_시각() {
         stored(ReadingStatus.COMPLETED, today, today);
         BookReview review = reviewRepository.findByUserBook_Id(10L).orElseThrow();
-        LocalDateTime later = created.plusHours(1);
+        Instant later = created.plusSeconds(3600);
         // flush 때 Hibernate가 리뷰의 updatedAt만 바꾸는 상황을 흉내 냄
         doAnswer(inv -> { ReflectionTestUtils.setField(review, "updatedAt", later); return null; })
                 .when(reviewRepository).flush();
