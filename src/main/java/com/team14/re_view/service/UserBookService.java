@@ -5,6 +5,7 @@ import com.team14.re_view.domain.BookReview;
 import com.team14.re_view.domain.Member;
 import com.team14.re_view.domain.ReadingStatus;
 import com.team14.re_view.domain.UserBook;
+import com.team14.re_view.dto.PublicUserBookResponse;
 import com.team14.re_view.dto.UserBookCreateRequest;
 import com.team14.re_view.dto.UserBookResponse;
 import com.team14.re_view.dto.UserBookUpdateRequest;
@@ -14,6 +15,8 @@ import com.team14.re_view.repository.BookReviewRepository;
 import com.team14.re_view.repository.MemberRepository;
 import com.team14.re_view.repository.UserBookRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,6 +70,14 @@ public class UserBookService {
         return bookReviewRepository.findByUserBook_Member_IdOrderByUserBook_CreatedAtDesc(memberId).stream()
                 .map(review -> UserBookResponse.from(review.getUserBook(), review))
                 .toList();
+    }
+
+    // 4.8 공개 서재(홈): 모든 회원(나 포함)의 읽는 중·완독 책, 서재에 꽂은 순으로 최신부터
+    @Transactional(readOnly = true)
+    public PublicUserBookResponse findPublic(int page, int size) {
+        Sort newest = Sort.by(Sort.Order.desc("userBook.createdAt"), Sort.Order.desc("id"));
+        return PublicUserBookResponse.from(bookReviewRepository.findByUserBook_ReadingStatusIn(
+                List.of(ReadingStatus.READING, ReadingStatus.COMPLETED), PageRequest.of(page, size, newest)));
     }
 
     // 6.3 책 상세: 독서 기록 통계 포함

@@ -1,10 +1,13 @@
 package com.team14.re_view.controller;
 
+import com.team14.re_view.dto.PublicUserBookResponse;
 import com.team14.re_view.dto.UserBookCreateRequest;
 import com.team14.re_view.dto.UserBookResponse;
 import com.team14.re_view.dto.UserBookUpdateRequest;
 import com.team14.re_view.service.UserBookService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -37,6 +41,13 @@ public class UserBookController {
     @GetMapping
     public List<UserBookResponse> getAll(@AuthenticationPrincipal Long memberId) {
         return userBookService.findAll(memberId);
+    }
+
+    // 4.8 공개 서재(홈). "/public"은 "/{userBookId}"보다 먼저 매칭됨
+    @GetMapping("/public")
+    public PublicUserBookResponse getPublic(@RequestParam(defaultValue = "0") @Min(0) int page,
+                                            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return userBookService.findPublic(page, size);
     }
 
     @GetMapping("/{userBookId}")
