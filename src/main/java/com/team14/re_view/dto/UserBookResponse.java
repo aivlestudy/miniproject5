@@ -24,6 +24,7 @@ public record UserBookResponse(
         LocalDate completedAt,
         Integer rating,
         String content,
+        // 6.0 · 6.6 서재 응답: 표지가 있으면 Storage 공개 URL, 없으면 null.
         String coverImageUrl,
         AiImageStatus coverImageStatus,
         Instant createdAt,

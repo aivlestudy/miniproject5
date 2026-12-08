@@ -3,6 +3,7 @@ package com.team14.re_view.config;
 import com.team14.re_view.controller.BookCalendarController;
 import com.team14.re_view.controller.MemberController;
 import com.team14.re_view.controller.UserBookController;
+import com.team14.re_view.dto.UserBookUpdateRequest;
 import com.team14.re_view.dto.auth.ReissueResponse;
 import com.team14.re_view.service.BookCalendarService;
 import com.team14.re_view.service.MemberService;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -85,6 +87,19 @@ class SecurityConfigTest {
                     .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
         }
         verifyNoInteractions(bookCalendarService);
+    }
+
+    @Test
+    void 표지_PATCH는_인증된_회원과_Data_URL을_서비스에_전달한다() throws Exception {
+        String data = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwzHwIAAJ6AYyVbL89AAAAAElFTkSuQmCC";
+        String body = "{\"coverImageUrl\":\"" + data + "\"}";
+        String path = "/api/v1/user-books/12";
+        mockMvc.perform(patch(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(patch(path).contentType(MediaType.APPLICATION_JSON).content(body)
+                        .header("Authorization", "Bearer " + token("access", Instant.now().plusSeconds(60))))
+                .andExpect(status().isOk());
+        verify(userBookService).update(7L, 12L, new UserBookUpdateRequest(null, null, null, data));
     }
 
     @Test

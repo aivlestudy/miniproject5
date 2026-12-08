@@ -19,6 +19,9 @@ public enum ErrorCode {
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 가입된 이메일입니다."),
     DUPLICATE_USER_BOOK(HttpStatus.CONFLICT, "이미 서재에 있는 책입니다."),
     INVALID_STATUS_TRANSITION(HttpStatus.UNPROCESSABLE_CONTENT, "독서 기록이 있는 책은 읽고 싶은 책으로 되돌릴 수 없습니다."),
+    COVER_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "표지 파일은 6 MiB까지 저장할 수 있습니다."),
+    COVER_UPLOAD_FAILED(HttpStatus.BAD_GATEWAY, "표지를 저장소에 업로드하지 못했습니다."),
+    COVER_STORAGE_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "표지 저장소 설정이 필요합니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 
     private final HttpStatus status;

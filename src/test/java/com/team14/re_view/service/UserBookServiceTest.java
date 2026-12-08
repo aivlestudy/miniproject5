@@ -36,8 +36,9 @@ class UserBookServiceTest {
     BookRepository bookRepository = mock(BookRepository.class);
     MemberRepository memberRepository = mock(MemberRepository.class);
     BookCalendarRepository calendarRepository = mock(BookCalendarRepository.class);
+    SupabaseCoverStorage storage = mock(SupabaseCoverStorage.class);
     UserBookService service = new UserBookService(
-            userBookRepository, reviewRepository, bookRepository, memberRepository, calendarRepository);
+            userBookRepository, reviewRepository, bookRepository, memberRepository, calendarRepository, storage);
 
     LocalDate today = LocalDate.now();
     Instant created = Instant.parse("2026-12-01T00:00:00Z");
@@ -57,6 +58,7 @@ class UserBookServiceTest {
         review.setUserBook(userBook);
         stamp(userBook, created);
         stamp(review, created);
+        when(userBookRepository.findForUpdate(10L)).thenReturn(Optional.of(userBook));
         when(userBookRepository.findById(10L)).thenReturn(Optional.of(userBook));
         when(reviewRepository.findByUserBook_Id(10L)).thenReturn(Optional.of(review));
         return userBook;
@@ -69,7 +71,7 @@ class UserBookServiceTest {
     }
 
     UserBookResponse patchStatus(ReadingStatus status) {
-        return service.update(1L, 10L, new UserBookUpdateRequest(status, null, null));
+        return service.update(1L, 10L, new UserBookUpdateRequest(status, null, null, null));
     }
 
     @Test
@@ -134,7 +136,7 @@ class UserBookServiceTest {
         doAnswer(inv -> { ReflectionTestUtils.setField(review, "updatedAt", later); return null; })
                 .when(reviewRepository).flush();
 
-        UserBookResponse res = service.update(1L, 10L, new UserBookUpdateRequest(null, 5, null));
+        UserBookResponse res = service.update(1L, 10L, new UserBookUpdateRequest(null, 5, null, null));
 
         assertThat(res.rating()).isEqualTo(5);
         assertThat(res.updatedAt()).isEqualTo(later);
@@ -211,6 +213,29 @@ class UserBookServiceTest {
         assertThatThrownBy(() -> service.create(1L, new UserBookCreateRequest(99L, null, null, 4, "열 글자 넘는 감상문입니다.")))
                 .isInstanceOfSatisfying(BookNotFoundException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BOOK_NOT_FOUND));
+    }
+
+    @Test
+    void 본인_책만_업로드하고_응답에는_저장소_URL을_담는다() {
+        UserBook book = stored(ReadingStatus.COMPLETED, today, today);
+        String dataUrl = SupabaseCoverStorageTest.DATA_URL;
+        String publicUrl = "https://storage.example.test/public/book-covers/10/test.png";
+        UserBookUpdateRequest request = new UserBookUpdateRequest(null, null, null, dataUrl);
+
+        assertThatThrownBy(() -> service.update(2L, 10L, request))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        verifyNoInteractions(storage);
+
+        when(storage.upload(10L, dataUrl, null)).thenReturn(publicUrl);
+        UserBookResponse response = service.update(1L, 10L, request);
+        assertThat(book.getCoverImageUrl()).isEqualTo(publicUrl);
+        assertThat(response.coverImageUrl()).isEqualTo(publicUrl);
+        assertThat(response.coverImageStatus()).isEqualTo(AiImageStatus.COMPLETED);
+
+        assertThat(patchStatus(ReadingStatus.READING).coverImageUrl()).isEqualTo(publicUrl);
+        verify(storage).upload(10L, dataUrl, null);
+        verifyNoMoreInteractions(storage);
     }
 
     UserBookResponse createNew(String isbn) {

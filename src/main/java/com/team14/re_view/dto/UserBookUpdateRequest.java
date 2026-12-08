@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 
-// 보낸 필드만 바꾸므로 모두 선택 (null이면 그대로 둠)
+// 6.4 서재 수정: 값이 있는 필드만 변경한다.
 public record UserBookUpdateRequest(
         ReadingStatus readingStatus,
 
@@ -14,7 +14,10 @@ public record UserBookUpdateRequest(
         Integer rating,
 
         @Pattern(regexp = CONTENT_RULE, message = "내용은 공백 제외 10~1000자로 입력하세요.")
-        String content
+        String content,
+
+        // 6.6 표지 저장 요청: 프론트가 보낸 PNG Data URL (data:image/png;base64,...).
+        String coverImageUrl
 ) {
     // 1.3 content: 앞뒤 공백을 뺀 길이가 10~1000자 (첫 글자·끝 글자가 공백이 아니고 그 사이 8~998자)
     static final String CONTENT_RULE = "(?s)\\s*\\S.{8,998}\\S\\s*";
