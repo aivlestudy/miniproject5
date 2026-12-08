@@ -56,6 +56,7 @@ public class UserBookController {
         return userBookService.findById(memberId, userBookId);
     }
 
+    // 6.4 서재 수정 · 6.6 표지 저장: PATCH 본문을 받아 로그인한 회원의 서재 항목을 수정한다.
     @PatchMapping("/{userBookId}")
     public UserBookResponse update(@AuthenticationPrincipal Long memberId,
                                    @PathVariable Long userBookId,
@@ -63,7 +64,7 @@ public class UserBookController {
         return userBookService.update(memberId, userBookId, request);
     }
 
-    // 명세: 삭제 응답은 204가 아니라 200 {}
+    // 6.5 서재에서 삭제: 처리 후 200 {}를 반환한다.
     @DeleteMapping("/{userBookId}")
     public Map<String, Object> delete(@AuthenticationPrincipal Long memberId,
                                       @PathVariable Long userBookId) {

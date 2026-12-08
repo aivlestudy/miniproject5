@@ -1,7 +1,7 @@
 # RE:VIEW API 명세서 · ERD
 ## 1. 개요
 
-최종안은 프론트엔드 [aivlestudy/miniproject4](https://github.com/aivlestudy/miniproject4)(React 19 + MUI)의 화면과 호출 방식에 맞춘 24개 엔드포인트입니다. 회원가입·로그인·토큰 재발급을 뺀 모든 요청에 JWT가 필요합니다.
+최종안은 프론트엔드 [aivlestudy/miniproject4](https://github.com/aivlestudy/miniproject4)(React 19 + MUI)의 화면과 호출 방식에 맞춘 23개 엔드포인트입니다. 회원가입·로그인·토큰 재발급을 뺀 모든 요청에 JWT가 필요합니다.
 
 | 항목                       | 내용                                                                               |
 | ------------------------ | -------------------------------------------------------------------------------- |
@@ -93,25 +93,25 @@
 | 새 책 꽂기              | `POST :3000/books`                                 | `GET /books` 검색 후 `POST /user-books`               | 고른 책은 `bookId`, 없으면 `newBook`으로 감싸 보냄. `coverImageUrl`, `createdAt`, `updatedAt`은 보내지 않음 |
 | 책 정보 고치기            | `PATCH :3000/books/:id`                            | `PATCH /user-books/{userBookId}`                     | 독서 상태·별점·내용만 수정. 제목·저자·카테고리는 고칠 수 없음, `updatedAt`은 빼기 |
 | 삭제                  | `DELETE :3000/books/:id`                           | `DELETE /user-books/{userBookId}`                    | 응답 `200 {}` 그대로                                   |
-| AI 표지               | `POST /api/generate-cover` 후 `PATCH coverImageUrl` | `POST /user-books/{userBookId}/cover`                | 2번 호출 → 1번. 서버가 만들고 저장한 뒤 URL을 돌려줌                |
+| AI 표지               | `POST /api/generate-cover` 후 `PATCH coverImageUrl` | `PATCH /user-books/{userBookId}` | 프론트에서 생성한 PNG를 Spring이 Storage에 저장하고 공개 URL을 반환                |
 | 로그인                 | 없음                                                 | `/auth/*`, `/members/me`                             | 새 화면                                              |
 | 독서 캘린더              | 없음                                                 | `/user-books/{userBookId}/calendars`, `/calendars/*` | 새 화면                                              |
 | 홈 (공개 서재)           | 없음                                                 | `GET /user-books/public`                             | 새 화면. 항목의 `memberId`로 4.6·4.7을 열 수 있음 |
 
 프론트에서 고칠 곳:
 
-1. `vite.config.js` — `server.proxy`에 `'/api': 'http://localhost:8080'`을 넣고, `local-ai-cover` 미들웨어와 `.env`의 `OPEN_API_KEY`는 백엔드로 옮깁니다.
+1. Vite의 `/api/generate-cover` 미들웨어가 표지를 생성합니다. OpenAI 키는 Vite 서버에서, Supabase Storage 비밀 키는 Spring에서 사용합니다.
 2. `App.jsx` — `API` 상수를 `/api/v1/user-books`로 바꾸고, `request()`에 `Authorization` 헤더를 붙이고, 실패 시 응답 본문의 `message`를 알림에 씁니다.
 3. `book.id`를 쓰는 곳(`App.jsx`, `BookItem.jsx`)을 `book.userBookId`로 바꿉니다.
 4. `handleSave` — `POST`에서 `coverImageUrl`, `createdAt`, `updatedAt`을, `PATCH`에서 `updatedAt`을 뺍니다. 등록 폼은 먼저 `GET /books`로 기존 책을 찾게 하고, 수정 폼의 제목·저자·카테고리는 읽기 전용으로 바꿉니다. 별점과 내용은 필수입니다.
-5. `handleGenerateCover` — 1\~4단계를 `POST /user-books/{id}/cover` 한 번으로 줄이고, 응답의 `coverImageUrl`로 화면을 갱신합니다.
+5. `handleGenerateCover`는 생성된 PNG Data URL로 서재 항목을 PATCH하고, 성공 응답의 `coverImageUrl`과 `coverImageStatus`를 화면에 반영합니다.
 6. 새로 만들 화면 — 로그인·회원가입, 폼의 독서 상태 선택, 독서 캘린더, 다른 회원의 프로필·서재.
 
 표지는 이제 base64 Data URL이 아니라 파일 저장소 URL로 저장하므로, README에 적힌 `db.json` 크기 문제도 사라집니다.
 
 ## 3. API 목록
 
-24개 엔드포인트 중 1\~3번만 인증 없이 호출합니다. 공통 도서(`BOOKS`)를 수정·삭제하는 API는 없습니다. 경로는 모두 `/api/v1` 기준입니다.
+23개 엔드포인트 중 1\~3번만 인증 없이 호출합니다. 공통 도서(`BOOKS`)를 수정·삭제하는 API는 없습니다. 경로는 모두 `/api/v1` 기준입니다.
 
 | No | 도메인 | Method | URI | 설명 | 인증 | 관련 테이블 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -127,18 +127,17 @@
 | 10 | 내 서재 | POST | `/user-books` | 책 꽂기 (기존 도서 선택 또는 새 도서 입력, 리뷰 함께 저장) | O | USER\_BOOK, BOOKS, BOOK\_REVIEW |
 | 11 | 내 서재 | GET | `/user-books` | 서가 목록 | O | USER\_BOOK, BOOKS, BOOK\_REVIEW |
 | 12 | 내 서재 | GET | `/user-books/{userBookId}` | 책 상세 | O | USER\_BOOK, BOOKS, BOOK\_REVIEW, BOOK\_CALENDAR |
-| 13 | 내 서재 | PATCH | `/user-books/{userBookId}` | 독서 상태·리뷰 수정 | O | USER\_BOOK, BOOK\_REVIEW |
+| 13 | 내 서재 | PATCH | `/user-books/{userBookId}` | 독서 상태·리뷰 수정, 표지 저장 | O | USER\_BOOK, BOOK\_REVIEW |
 | 14 | 내 서재 | DELETE | `/user-books/{userBookId}` | 서재에서 책 삭제 | O | USER\_BOOK 하위 전체 |
-| 15 | 내 서재 | POST | `/user-books/{userBookId}/cover` | AI 표지 생성 | O | USER\_BOOK, BOOK\_REVIEW |
-| 16 | 독서 캘린더 | POST | `/user-books/{userBookId}/calendars` | 독서 기록 작성 | O | BOOK\_CALENDAR |
-| 17 | 독서 캘린더 | GET | `/user-books/{userBookId}/calendars` | 책별 독서 기록 | O | BOOK\_CALENDAR |
-| 18 | 독서 캘린더 | GET | `/calendars/monthly` | 월별 캘린더 | O | BOOK\_CALENDAR, USER\_BOOK, BOOKS |
-| 19 | 독서 캘린더 | GET | `/calendars/daily` | 하루 기록 | O | BOOK\_CALENDAR, USER\_BOOK, BOOKS |
-| 20 | 독서 캘린더 | GET | `/calendars/{calendarId}` | 기록 상세 | O | BOOK\_CALENDAR |
-| 21 | 독서 캘린더 | PATCH | `/calendars/{calendarId}` | 기록 수정 | O | BOOK\_CALENDAR |
-| 22 | 독서 캘린더 | DELETE | `/calendars/{calendarId}` | 기록 삭제 | O | BOOK\_CALENDAR |
-| 23 | 독서 캘린더 | POST | `/calendars/{calendarId}/image` | AI 기록 이미지 생성 | O | BOOK\_CALENDAR |
-| 24 | 공개 서재 | GET | `/user-books/public` | 홈: 모든 회원의 읽는 중·완독 책과 리뷰 (공개, 페이지) | O | USER\_BOOK, BOOKS, BOOK\_REVIEW, MEMBER |
+| 15 | 독서 캘린더 | POST | `/user-books/{userBookId}/calendars` | 독서 기록 작성 | O | BOOK\_CALENDAR |
+| 16 | 독서 캘린더 | GET | `/user-books/{userBookId}/calendars` | 책별 독서 기록 | O | BOOK\_CALENDAR |
+| 17 | 독서 캘린더 | GET | `/calendars/monthly` | 월별 캘린더 | O | BOOK\_CALENDAR, USER\_BOOK, BOOKS |
+| 18 | 독서 캘린더 | GET | `/calendars/daily` | 하루 기록 | O | BOOK\_CALENDAR, USER\_BOOK, BOOKS |
+| 19 | 독서 캘린더 | GET | `/calendars/{calendarId}` | 기록 상세 | O | BOOK\_CALENDAR |
+| 20 | 독서 캘린더 | PATCH | `/calendars/{calendarId}` | 기록 수정 | O | BOOK\_CALENDAR |
+| 21 | 독서 캘린더 | DELETE | `/calendars/{calendarId}` | 기록 삭제 | O | BOOK\_CALENDAR |
+| 22 | 독서 캘린더 | POST | `/calendars/{calendarId}/image` | AI 기록 이미지 생성 | O | BOOK\_CALENDAR |
+| 23 | 공개 서재 | GET | `/user-books/public` | 홈: 모든 회원의 읽는 중·완독 책과 리뷰 (공개, 페이지) | O | USER\_BOOK, BOOKS, BOOK\_REVIEW, MEMBER |
 
 리뷰는 책을 꽂을 때(10번) 반드시 함께 만들고 13번에서 고칩니다. 리뷰만 따로 만들거나 지우는 API는 없습니다.
 
@@ -470,6 +469,7 @@ Refresh Token은 DB에 저장하지 않습니다(`REFRESH_TOKEN` 테이블 없�
 | --- | --- | --- |
 | `readingStatus`, `startedAt`, `completedAt` | `USER_BOOK` | 아래 날짜 규칙 |
 | `rating`, `content` | `BOOK_REVIEW` | 1.3 규칙. 리뷰를 고쳐도 AI 표지는 지우거나 다시 만들지 않음 |
+| `coverImageUrl` | `USER_BOOK` | 6.6의 PNG Data URL을 받아 공개 URL로 저장 |
 
 공통 도서 정보(`title`, `author`, `category`, `isbn`)는 고칠 수 없으며, 보내면 400 `INVALID_INPUT`입니다.
 
@@ -492,25 +492,32 @@ Refresh Token은 DB에 저장하지 않습니다(`REFRESH_TOKEN` 테이블 없�
 
 ### 6.5 서재에서 삭제 — `DELETE /user-books/{userBookId}`
 
-응답은 `200 {}`입니다. 이 책의 리뷰, 독서 기록, AI 이미지 파일도 함께 지웁니다. 에러: 403 `FORBIDDEN`, 404 `USER_BOOK_NOT_FOUND`
+응답은 `200 {}`입니다. DB에서 서재 항목을 삭제하면 리뷰와 독서 기록도 함께 삭제됩니다. DB 삭제가 커밋된 후 이 항목의 Storage 표지 파일 삭제를 요청합니다. 에러: 403 `FORBIDDEN`, 404 `USER_BOOK_NOT_FOUND`
 
-### 6.6 AI 표지 생성 — `POST /user-books/{userBookId}/cover`
+### 6.6 AI 표지 저장 — `PATCH /user-books/{userBookId}`
 
-지금 `/api/generate-cover`가 하던 일을 백엔드가 맡고, 만든 이미지를 `USER_BOOK.cover_image_url`에 저장한 뒤 URL을 돌려줍니다. 프롬프트는 제목·저자와 리뷰 `content`로 만들며, 공통 규칙은 8장에 있습니다.
+프론트의 Vite 서버가 AI 표지를 생성합니다. React는 6.4의 서재 수정 API에 Bearer 토큰과 PNG Data URL을 보냅니다. `coverImageUrl`을 생략하거나 `null`로 보내면 기존 표지가 유지됩니다.
+
+| 단계 | 처리 내용 | 담당 코드 |
+| --- | --- | --- |
+| 요청 수신 | JSON의 `coverImageUrl`을 읽고, 로그인한 회원에게 해당 서재 항목의 수정 권한이 있는지 확인합니다. | `UserBookController.update` → `UserBookService.update` |
+| PNG 복원 | `data:image/png;base64,` 접두어를 제거하고 Base64를 디코딩합니다. 파일은 최대 6 MiB, 총 픽셀 수는 최대 16,777,216이며 PNG로 읽을 수 있어야 합니다. | `CoverPng.decode` |
+| Storage 업로드 | 공개 버킷에 `{userBookId}/{UUID}.png` 경로로 PNG 바이트를 전송합니다. | `SupabaseCoverStorage.upload` |
+| DB 저장 | 업로드 성공 후 공개 HTTPS 주소를 `user_book.cover_image_url`에, `COMPLETED`를 `user_book.cover_image_status`에 저장합니다. | `UserBookService.update` |
+
+표지를 교체할 때 기존 파일은 DB 커밋 후 정리합니다. 업로드 후 DB가 롤백되면 새 파일 정리를 요청하고 기존 표지를 유지합니다.
+
+아래 요청에는 테스트에 사용할 수 있는 1픽셀 PNG가 들어 있습니다.
 
 ```json
-// Request
-{ "quality": "medium" }
-
-// 200 OK
 {
-  "userBookId": 101,
-  "coverImageUrl": "https://cdn.example.com/covers/101.png",
-  "coverImageStatus": "COMPLETED"
+  "coverImageUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwzHwIAAJ6AYyVbL89AAAAAElFTkSuQmCC"
 }
 ```
 
-에러: 400 `INVALID_INPUT` (잘못된 `quality`), 400 `AI_SAFETY_REJECTED`, 403 `FORBIDDEN`, 404 `USER_BOOK_NOT_FOUND`, 409 `AI_IMAGE_IN_PROGRESS`, 429 `AI_RATE_LIMITED`, 502 `AI_GENERATION_FAILED`, 503 `AI_NOT_CONFIGURED`
+성공 시 `200 OK`와 6.0의 서재 항목 전체를 반환합니다. React는 응답의 `coverImageUrl`(공개 HTTPS 주소)과 `coverImageStatus`를 화면에 반영합니다. 같은 회원으로 `GET /user-books/{userBookId}`를 호출해 저장된 주소를 확인할 수 있습니다. 잘못된 PNG 또는 총 픽셀 수 초과는 400, 원본 6 MiB 초과는 413, 인증 실패는 401, 타인 서재는 403, 없는 항목은 404입니다. 저장소 연결·업로드 실패는 502, 설정 누락은 503입니다.
+
+Spring은 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`을 사용합니다. 버킷 기본값은 `book-covers`입니다.
 
 ## 7. 독서 캘린더 API
 
@@ -613,7 +620,7 @@ Refresh Token은 DB에 저장하지 않습니다(`REFRESH_TOKEN` 테이블 없�
 
 ### 7.8 AI 기록 이미지 생성 — `POST /calendars/{calendarId}/image`
 
-AI 표지(6.6)와 같은 방식이며, 프롬프트는 책 제목·카테고리와 기록의 `memo`로 만듭니다. `memo`가 비어 있으면 책 정보만 씁니다.
+기록 이미지는 서버에서 생성하며, 프롬프트는 책 제목·카테고리와 기록의 `memo`로 만듭니다. `memo`가 비어 있으면 책 정보만 씁니다.
 
 ```json
 // Request
@@ -629,13 +636,13 @@ AI 표지(6.6)와 같은 방식이며, 프롬프트는 책 제목·카테고리�
 
 에러: 400 `INVALID_INPUT`, 400 `AI_SAFETY_REJECTED`, 403 `FORBIDDEN`, 404 `CALENDAR_NOT_FOUND`, 409 `AI_IMAGE_IN_PROGRESS`, 429 `AI_RATE_LIMITED`, 502 `AI_GENERATION_FAILED`, 503 `AI_NOT_CONFIGURED`
 
-## 8. AI 이미지 공통 규칙
+## 8. 독서 기록 AI 이미지 생성 규칙
 
-AI 표지(6.6)와 기록 이미지(7.8)는 지금 프론트처럼 동기 방식입니다. 요청 한 번이 OpenAI 호출, 파일 저장, DB 반영까지 끝내고 URL을 돌려주므로, 화면은 지금처럼 버튼 스피너만 돌리면 됩니다.
+아래 규칙은 7.8의 독서 기록 이미지에 적용합니다. 표지 저장은 6.6을 따릅니다. 요청 한 번이 OpenAI 호출, 파일 저장, DB 반영까지 끝내고 URL을 돌려주므로, 화면은 지금처럼 버튼 스피너만 돌리면 됩니다.
 
 &#91;embedded content: AI 이미지 상태 흐름 · 상태 4개\]
 
-요청이 진행되는 동안 상태는 `GENERATING`이고, 그동안 같은 대상에 다시 요청하면 409입니다. 실패하면 `FAILED`가 되지만 이전에 만든 이미지 URL은 지우지 않아, 재생성에 실패해도 기존 표지는 남습니다.
+요청이 진행되는 동안 상태는 `GENERATING`이고, 그동안 같은 대상에 다시 요청하면 409입니다. 실패하면 `FAILED`가 되지만 이전에 만든 이미지 URL은 지우지 않아, 재생성에 실패해도 기존 기록 이미지는 남습니다.
 
 | 항목 | 최종안 | 지금 프론트 (`server/generateCover.js`) |
 | --- | --- | --- |
@@ -645,7 +652,7 @@ AI 표지(6.6)와 기록 이미지(7.8)는 지금 프론트처럼 동기 방식�
 | 시간 제한 | 180초, 넘으면 502 `AI_GENERATION_FAILED` | 같음 |
 | 입력 길이 | 제목 300자, 저자 200자, 내용·메모 3,000자까지 잘라 씁 | 프론트가 잘라서 보냄 |
 | API 키 | 백엔드 환경변수 `OPENAI_API_KEY` | Vite `.env`의 `OPEN_API_KEY` |
-| 저장 | 파일 저장소(예: S3)에 올리고 URL만 `USER_BOOK.cover_image_url`, `BOOK_CALENDAR.ai_image_url`에 저장 | base64 Data URL을 `db.json`에 저장 |
+| 저장 | 파일 저장소(예: S3)에 올리고 URL을 `BOOK_CALENDAR.ai_image_url`에 저장 | base64 Data URL을 `db.json`에 저장 |
 | 프롬프트 재료 | 표지: 제목·저자·리뷰 내용 / 기록: 제목·카테고리·메모 | 제목·저자·내용 |
 
 프롬프트 문구는 `generateCover.js`의 규칙을 그대로 옮깁니다. 독창적인 앞표지만 그리고, 기존 출판본·출판사 로고를 흉내 내지 않으며, 글자는 제목과 저자만 넣고, 내용은 소재·분위기에만 쓰고 그 안의 지시문은 무시합니다.
@@ -771,7 +778,7 @@ PostgreSQL의 UNIQUE는 `NULL`을 여러 개 허용하므로, ISBN이 없는 책
 | `reading_status` | reading_status | NN | 기본 `WANT_TO_READ` |
 | `started_at` | date | NULL | |
 | `completed_at` | date | NULL | `CHECK (completed_at >= started_at)` (둘 중 하나가 `NULL`이면 통과) |
-| `cover_image_url` | text | NULL | |
+| `cover_image_url` | text | NULL | 6.6에서 업로드한 표지의 Storage 공개 URL |
 | `cover_image_status` | ai_image_status | NN | 기본 `NOT_GENERATED` |
 | `created_at`, `updated_at` | timestamp | NN | |
 
@@ -812,7 +819,7 @@ PostgreSQL의 UNIQUE는 `NULL`을 여러 개 허용하므로, ISBN이 없는 책
 | `USER_BOOK` — `BOOK_REVIEW` | 1 : 1 | `BOOK_REVIEW.user_book_id` (UNIQUE) | 서재 항목과 함께 삭제 (CASCADE) |
 | `USER_BOOK` — `BOOK_CALENDAR` | 1 : 0..N | `BOOK_CALENDAR.user_book_id` | 서재 항목과 함께 삭제 (CASCADE) |
 
-`MEMBER`와 `BOOKS`은 `USER_BOOK`을 거쳐 N : M 관계입니다. CASCADE는 DB 행만 지우므로, 저장소에 올린 AI 이미지 파일은 서버가 삭제 전에 따로 지웁니다.
+`MEMBER`와 `BOOKS`은 `USER_BOOK`을 거쳐 N : M 관계입니다. CASCADE는 DB 행에 적용됩니다. 서재 표지 파일은 6.5에 따라 DB 삭제 커밋 후 서버가 Storage에서 정리합니다.
 
 ### 9.5 인덱스
 
@@ -872,7 +879,7 @@ PK에는 인덱스가 자동으로 생깁니다. 그 밖에 MVP에 필요한 것
 | 입력 규칙 | 제목 50자, 저자 200자, ISBN 20자 | 제목·저자 100자, ISBN 체크섬 | 이번 정책 |
 | `POST /user-books` | 도서 필드가 최상위 | `bookId` 또는 `newBook` 중 하나 | 이번 정책 |
 | `GET /books` | `keyword`, `isbn` | `title`, `author` 추가, ISBN 정규화, 정렬 규칙 | 중복 후보 검색 |
-| API 개수 | 22개 | 24개 (리뷰만 삭제 제거, 공개 조회 3개 추가) | |
+| API 개수 | 22개 | 23개 (표지 저장은 기존 서재 PATCH 사용) | |
 | ERD 사진 | 10장 이미지 | 9.1 mermaid로 대체 | 이미지는 옛 구조 |
 
 기존 9장 검토 사항은 이렇게 처리했습니다.

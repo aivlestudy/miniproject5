@@ -1,5 +1,6 @@
 package com.team14.re_view.service;
 
+import com.team14.re_view.domain.AiImageStatus;
 import com.team14.re_view.domain.Book;
 import com.team14.re_view.domain.BookReview;
 import com.team14.re_view.domain.Member;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -36,6 +38,8 @@ public class UserBookService {
     private final MemberRepository memberRepository;
     // 캘린더는 이 서비스의 getOwnedUserBook을 쓰므로, 여기서는 서비스가 아닌 저장소를 직접 씀 (순환 참조 방지)
     private final BookCalendarRepository bookCalendarRepository;
+
+    private final SupabaseCoverStorage coverStorage;
 
     // 6.1 책 꽂기 (9.6.2)
     @Transactional
@@ -97,7 +101,7 @@ public class UserBookService {
     // 6.4 수정: 보낸 필드만 바꿈
     @Transactional
     public UserBookResponse update(Long memberId, Long userBookId, UserBookUpdateRequest request) {
-        UserBook userBook = getOwnedUserBook(memberId, userBookId);
+        UserBook userBook = getOwnedUserBookForUpdate(memberId, userBookId);
         BookReview review = getReview(userBookId);
 
         if (request.rating() != null) {
@@ -112,15 +116,23 @@ public class UserBookService {
             }
             changeStatus(userBook, request.readingStatus());
         }
+        // 6.6 표지 저장: 내 서재의 PNG를 업로드하고 user_book에 공개 URL과 COMPLETED 상태를 반영한다.
+        if (request.coverImageUrl() != null) {
+            String publicUrl = coverStorage.upload(userBookId, request.coverImageUrl(), userBook.getCoverImageUrl());
+            userBook.setCoverImageUrl(publicUrl);
+            userBook.setCoverImageStatus(AiImageStatus.COMPLETED);
+        }
         bookReviewRepository.flush(); // updatedAt이 응답에 반영되도록 먼저 UPDATE
         return UserBookResponse.from(userBook, review);
     }
 
     // 6.5 삭제: 리뷰·독서 기록은 DB CASCADE로 함께 삭제됨
-    // shortcut: AI 이미지 파일 삭제는 D의 deleteImage(url)가 머지되면 bookCalendarRepository.findAiImageUrlsByUserBookId로 받아 호출
+    // 캘린더에서 생성한 이미지 정리는 캘린더 이미지 기능에서 처리
     @Transactional
     public void delete(Long memberId, Long userBookId) {
-        userBookRepository.delete(getOwnedUserBook(memberId, userBookId));
+        UserBook userBook = getOwnedUserBookForUpdate(memberId, userBookId);
+        coverStorage.deleteAfterCommit(userBookId, userBook.getCoverImageUrl());
+        userBookRepository.delete(userBook);
     }
 
     // 9.6.2 새 도서: ISBN이 있으면 같은 ISBN 책을 재사용(입력한 제목·저자는 버림), 없으면 항상 새로 만듦
@@ -140,8 +152,15 @@ public class UserBookService {
 
     // 서재 항목 권한 확인 (내 서재·캘린더 공용): 없으면 404, 다른 회원의 서재면 403
     public UserBook getOwnedUserBook(Long memberId, Long userBookId) {
-        UserBook userBook = userBookRepository.findById(userBookId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_BOOK_NOT_FOUND));
+        return requireOwner(memberId, userBookRepository.findById(userBookId));
+    }
+
+    private UserBook getOwnedUserBookForUpdate(Long memberId, Long userBookId) {
+        return requireOwner(memberId, userBookRepository.findForUpdate(userBookId));
+    }
+
+    private UserBook requireOwner(Long memberId, Optional<UserBook> result) {
+        UserBook userBook = result.orElseThrow(() -> new BusinessException(ErrorCode.USER_BOOK_NOT_FOUND));
         if (!userBook.getMember().getId().equals(memberId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "다른 회원의 서재에는 접근할 수 없습니다.");
         }
