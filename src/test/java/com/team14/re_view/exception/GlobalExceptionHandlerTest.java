@@ -98,7 +98,8 @@ class GlobalExceptionHandlerTest {
     void 쿼리_파라미터_범위_밖은_400() throws Exception {
         mockMvc.perform(get("/api/v1/books?size=101").header("Authorization", bearer()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("size는 1~100 사이여야 합니다."));
     }
 
     @Test
@@ -110,6 +111,11 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.fields").doesNotExist());
 
         mockMvc.perform(get("/api/v1/books/abc").header("Authorization", bearer()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+        mockMvc.perform(post("/api/v1/user-books").header("Authorization", bearer())
+                        .contentType(MediaType.TEXT_PLAIN).content(VALID_BODY))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
     }

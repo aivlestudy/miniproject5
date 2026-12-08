@@ -3,6 +3,7 @@ package com.team14.re_view.exception;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -48,8 +49,9 @@ public class GlobalExceptionHandler {
         return badRequest(ErrorResponse.of(400, ErrorCode.INVALID_INPUT.name(), message));
     }
 
-    // JSON 문법 오류, 없는 enum 값, 숫자 자리에 글자, 필수 쿼리 파라미터 누락 -> 400
+    // JSON 문법 오류, 없는 enum 값, 숫자 자리에 글자, 필수 쿼리 파라미터 누락, JSON이 아닌 Content-Type -> 400
     @ExceptionHandler({HttpMessageNotReadableException.class,
+            HttpMediaTypeNotSupportedException.class,
             MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class})
     public ResponseEntity<ErrorResponse> handleBadRequest(Exception e) {
