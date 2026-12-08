@@ -14,7 +14,7 @@ import java.util.Base64;
 final class CoverPng {
     private static final String PREFIX = "data:image/png;base64,";
     private static final int MAX_BYTES = 6 * 1024 * 1024;
-    private static final int MAX_PIXELS = 4096 * 4096;
+    private static final int MAX_PIXELS = 2048 * 2048; // 실제 표지는 1024×1536, 디코딩 메모리를 최대 약 16MB로 제한
     private static final byte[] PNG_END = {0, 0, 0, 0, 73, 69, 78, 68, (byte) 174, 66, 96, (byte) 130};
 
     private CoverPng() {}

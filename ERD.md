@@ -1,7 +1,7 @@
 # RE:VIEW API 명세서 · ERD
 ## 1. 개요
 
-최종안은 프론트엔드 [aivlestudy/miniproject4](https://github.com/aivlestudy/miniproject4)(React 19 + MUI)의 화면과 호출 방식에 맞춘 23개 엔드포인트입니다. 회원가입·로그인·토큰 재발급을 뺀 모든 요청에 JWT가 필요합니다.
+최종안은 프론트엔드 [aivlestudy/miniproject4](https://github.com/aivlestudy/miniproject4)(React 19 + MUI)의 화면과 호출 방식에 맞춘 22개 엔드포인트입니다. 회원가입·로그인·토큰 재발급을 뺀 모든 요청에 JWT가 필요합니다.
 
 | 항목                       | 내용                                                                               |
 | ------------------------ | -------------------------------------------------------------------------------- |
@@ -63,19 +63,19 @@
 | HTTP | code                                                                                 | 상황                               |
 | ---- | ------------------------------------------------------------------------------------ | -------------------------------- |
 | 400  | `INVALID_INPUT`                                                                      | 필수값 누락, 형식·범위 오류                 |
-| 400  | `AI_SAFETY_REJECTED`                                                                 | OpenAI 안전 필터에 걸림                 |
 | 401  | `UNAUTHORIZED`                                                                       | 토큰 없음, 만료, 위조                    |
 | 401  | `INVALID_CREDENTIALS`                                                                | 이메일 또는 비밀번호 불일치                  |
 | 403  | `FORBIDDEN`                                                                          | 다른 회원의 서재 항목 수정·삭제, 독서 기록 접근   |
 | 404  | `MEMBER_NOT_FOUND` / `BOOK_NOT_FOUND` / `USER_BOOK_NOT_FOUND` / `CALENDAR_NOT_FOUND` | 대상 없음                            |
 | 409  | `DUPLICATE_EMAIL`                                                                    | 이미 가입된 이메일                       |
 | 409  | `DUPLICATE_USER_BOOK`                                                                | 이미 서재에 있는 책                      |
-| 409  | `AI_IMAGE_IN_PROGRESS`                                                               | 이미 이미지를 만드는 중                    |
+| 413  | `COVER_TOO_LARGE`                                                                    | 표지·기록 이미지 PNG가 6 MiB 초과          |
 | 422  | `INVALID_STATUS_TRANSITION`                                                          | 독서 기록이 있는 책을 `WANT_TO_READ`로 되돌림 |
-| 429  | `AI_RATE_LIMITED`                                                                    | OpenAI 사용 한도 초과                  |
 | 500  | `INTERNAL_ERROR`                                                                     | 서버 오류                            |
-| 502  | `AI_GENERATION_FAILED`                                                               | OpenAI 오류, 응답에 이미지 없음, 180초 초과   |
-| 503  | `AI_NOT_CONFIGURED`                                                                  | 서버에 OpenAI API 키가 없음             |
+| 502  | `COVER_UPLOAD_FAILED`                                                                | Storage 연결·업로드 실패                |
+| 503  | `COVER_STORAGE_NOT_CONFIGURED`                                                       | 서버에 Supabase Storage 설정이 없음      |
+
+AI 이미지 생성 오류(안전 필터, 사용 한도, OpenAI 장애)는 Spring이 아니라 Vite 서버가 돌려줍니다(8장).
 
 공개 범위는 이렇습니다.
 
@@ -111,7 +111,7 @@
 
 ## 3. API 목록
 
-23개 엔드포인트 중 1\~3번만 인증 없이 호출합니다. 공통 도서(`BOOKS`)를 수정·삭제하는 API는 없습니다. 경로는 모두 `/api/v1` 기준입니다.
+22개 엔드포인트(15·23번은 삭제) 중 1\~3번만 인증 없이 호출합니다. 공통 도서(`BOOKS`)를 수정·삭제하는 API는 없습니다. 경로는 모두 `/api/v1` 기준입니다.
 
 | No | 도메인 | Method | URI | 설명 | 인증 | 관련 테이블 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -129,15 +129,16 @@
 | 12 | 내 서재 | GET | `/user-books/{userBookId}` | 책 상세 | O | USER\_BOOK, BOOKS, BOOK\_REVIEW, BOOK\_CALENDAR |
 | 13 | 내 서재 | PATCH | `/user-books/{userBookId}` | 독서 상태·리뷰 수정, 표지 저장 | O | USER\_BOOK, BOOK\_REVIEW |
 | 14 | 내 서재 | DELETE | `/user-books/{userBookId}` | 서재에서 책 삭제 | O | USER\_BOOK 하위 전체 |
-| 15 | 독서 캘린더 | POST | `/user-books/{userBookId}/calendars` | 독서 기록 작성 | O | BOOK\_CALENDAR |
-| 16 | 독서 캘린더 | GET | `/user-books/{userBookId}/calendars` | 책별 독서 기록 | O | BOOK\_CALENDAR |
-| 17 | 독서 캘린더 | GET | `/calendars/monthly` | 월별 캘린더 | O | BOOK\_CALENDAR, USER\_BOOK, BOOKS |
-| 18 | 독서 캘린더 | GET | `/calendars/daily` | 하루 기록 | O | BOOK\_CALENDAR, USER\_BOOK, BOOKS |
-| 19 | 독서 캘린더 | GET | `/calendars/{calendarId}` | 기록 상세 | O | BOOK\_CALENDAR |
-| 20 | 독서 캘린더 | PATCH | `/calendars/{calendarId}` | 기록 수정 | O | BOOK\_CALENDAR |
-| 21 | 독서 캘린더 | DELETE | `/calendars/{calendarId}` | 기록 삭제 | O | BOOK\_CALENDAR |
-| 22 | 독서 캘린더 | POST | `/calendars/{calendarId}/image` | AI 기록 이미지 생성 | O | BOOK\_CALENDAR |
-| 23 | 공개 서재 | GET | `/user-books/public` | 홈: 모든 회원의 읽는 중·완독 책과 리뷰 (공개, 페이지) | O | USER\_BOOK, BOOKS, BOOK\_REVIEW, MEMBER |
+| 15 | 내 서재 | - | (삭제) | AI 표지 생성 → 13번 PATCH로 저장 (6.6) | - | - |
+| 16 | 독서 캘린더 | POST | `/user-books/{userBookId}/calendars` | 독서 기록 작성 | O | BOOK\_CALENDAR |
+| 17 | 독서 캘린더 | GET | `/user-books/{userBookId}/calendars` | 책별 독서 기록 | O | BOOK\_CALENDAR |
+| 18 | 독서 캘린더 | GET | `/calendars/monthly` | 월별 캘린더 | O | BOOK\_CALENDAR, USER\_BOOK, BOOKS |
+| 19 | 독서 캘린더 | GET | `/calendars/daily` | 하루 기록 | O | BOOK\_CALENDAR, USER\_BOOK, BOOKS |
+| 20 | 독서 캘린더 | GET | `/calendars/{calendarId}` | 기록 상세 | O | BOOK\_CALENDAR |
+| 21 | 독서 캘린더 | PATCH | `/calendars/{calendarId}` | 기록 수정, AI 기록 이미지 저장 (7.8, 구현 예정) | O | BOOK\_CALENDAR |
+| 22 | 독서 캘린더 | DELETE | `/calendars/{calendarId}` | 기록 삭제 | O | BOOK\_CALENDAR |
+| 23 | 독서 캘린더 | - | (삭제) | AI 기록 이미지 생성 → 21번 PATCH로 저장 (7.8) | - | - |
+| 24 | 공개 서재 | GET | `/user-books/public` | 홈: 모든 회원의 읽는 중·완독 책과 리뷰 (공개, 페이지) | O | USER\_BOOK, BOOKS, BOOK\_REVIEW, MEMBER |
 
 리뷰는 책을 꽂을 때(10번) 반드시 함께 만들고 13번에서 고칩니다. 리뷰만 따로 만들거나 지우는 API는 없습니다.
 
@@ -488,7 +489,7 @@ Refresh Token은 DB에 저장하지 않습니다(`REFRESH_TOKEN` 테이블 없�
 | `READING` | 없으면 오늘 | `null` (재독 허용) |
 | `COMPLETED` | 없으면 `completedAt`과 같은 날 | 없으면 오늘 |
 
-에러: 400 `INVALID_INPUT` (`completedAt`이 `startedAt`보다 앞섬, 미래 날짜, 도서 정보 필드 포함), 403 `FORBIDDEN`, 404 `USER_BOOK_NOT_FOUND`, 422 `INVALID_STATUS_TRANSITION`
+에러: 400 `INVALID_INPUT` (`completedAt`이 `startedAt`보다 앞섬, 미래 날짜, 도서 정보 필드 포함, 잘못된 PNG), 403 `FORBIDDEN`, 404 `USER_BOOK_NOT_FOUND`, 413 `COVER_TOO_LARGE`, 422 `INVALID_STATUS_TRANSITION`, 502 `COVER_UPLOAD_FAILED`, 503 `COVER_STORAGE_NOT_CONFIGURED`
 
 ### 6.5 서재에서 삭제 — `DELETE /user-books/{userBookId}`
 
@@ -501,7 +502,7 @@ Refresh Token은 DB에 저장하지 않습니다(`REFRESH_TOKEN` 테이블 없�
 | 단계 | 처리 내용 | 담당 코드 |
 | --- | --- | --- |
 | 요청 수신 | JSON의 `coverImageUrl`을 읽고, 로그인한 회원에게 해당 서재 항목의 수정 권한이 있는지 확인합니다. | `UserBookController.update` → `UserBookService.update` |
-| PNG 복원 | `data:image/png;base64,` 접두어를 제거하고 Base64를 디코딩합니다. 파일은 최대 6 MiB, 총 픽셀 수는 최대 16,777,216이며 PNG로 읽을 수 있어야 합니다. | `CoverPng.decode` |
+| PNG 복원 | `data:image/png;base64,` 접두어를 제거하고 Base64를 디코딩합니다. 파일은 최대 6 MiB, 총 픽셀 수는 최대 4,194,304(2048×2048)이며 PNG로 읽을 수 있어야 합니다. | `CoverPng.decode` |
 | Storage 업로드 | 공개 버킷에 `{userBookId}/{UUID}.png` 경로로 PNG 바이트를 전송합니다. | `SupabaseCoverStorage.upload` |
 | DB 저장 | 업로드 성공 후 공개 HTTPS 주소를 `user_book.cover_image_url`에, `COMPLETED`를 `user_book.cover_image_status`에 저장합니다. | `UserBookService.update` |
 
@@ -618,53 +619,47 @@ Spring은 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`을 �
 
 응답은 `200 {}`이며, AI 이미지 파일도 함께 지웁니다. 에러: 403 `FORBIDDEN`, 404 `CALENDAR_NOT_FOUND`
 
-### 7.8 AI 기록 이미지 생성 — `POST /calendars/{calendarId}/image`
+### 7.8 AI 기록 이미지 저장 — `PATCH /calendars/{calendarId}` (구현 예정)
 
-기록 이미지는 서버에서 생성하며, 프롬프트는 책 제목·카테고리와 기록의 `memo`로 만듭니다. `memo`가 비어 있으면 책 정보만 씁니다.
+표지(6.6)와 같은 방식입니다. Vite 서버가 OpenAI로 이미지를 만들고, React가 7.6 기록 수정 API에 PNG Data URL을 `aiImageUrl`로 보냅니다. Spring은 PNG를 검증해 Storage에 올리고, 공개 URL을 `BOOK_CALENDAR.ai_image_url`에, `COMPLETED`를 `ai_image_status`에 저장합니다. 프롬프트는 책 제목·카테고리와 기록의 `memo`로 만들며, `memo`가 비어 있으면 책 정보만 씁니다.
 
 ```json
 // Request
-{ "quality": "low" }
-
-// 200 OK
-{
-  "calendarId": 501,
-  "aiImageUrl": "https://cdn.example.com/calendars/501.png",
-  "aiImageStatus": "COMPLETED"
-}
+{ "aiImageUrl": "data:image/png;base64,iVBORw0KGgo..." }
 ```
 
-에러: 400 `INVALID_INPUT`, 400 `AI_SAFETY_REJECTED`, 403 `FORBIDDEN`, 404 `CALENDAR_NOT_FOUND`, 409 `AI_IMAGE_IN_PROGRESS`, 429 `AI_RATE_LIMITED`, 502 `AI_GENERATION_FAILED`, 503 `AI_NOT_CONFIGURED`
+성공 시 `200 OK`와 수정된 `Calendar` 전체를 돌려줍니다. 에러: 400 `INVALID_INPUT` (잘못된 PNG), 403 `FORBIDDEN`, 404 `CALENDAR_NOT_FOUND`, 413 `COVER_TOO_LARGE`, 502 `COVER_UPLOAD_FAILED`, 503 `COVER_STORAGE_NOT_CONFIGURED` (코드 이름은 표지와 공용)
 
-## 8. 독서 기록 AI 이미지 생성 규칙
+## 8. AI 이미지 생성 규칙 (Vite 서버)
 
-아래 규칙은 7.8의 독서 기록 이미지에 적용합니다. 표지 저장은 6.6을 따릅니다. 요청 한 번이 OpenAI 호출, 파일 저장, DB 반영까지 끝내고 URL을 돌려주므로, 화면은 지금처럼 버튼 스피너만 돌리면 됩니다.
+표지(6.6)와 기록 이미지(7.8)는 프론트의 Vite 개발 서버(`server/generateCover.js`, `POST /api/generate-cover`)가 OpenAI로 만들고 PNG를 base64로 React에 돌려줍니다. OpenAI 키는 Vite 서버의 `.env`에만 있어 브라우저에 나가지 않습니다. Spring은 받은 PNG를 Storage에 저장만 하므로 OpenAI 키가 없습니다.
 
-&#91;embedded content: AI 이미지 상태 흐름 · 상태 4개\]
+```
+React → Vite 서버(/api/generate-cover) → OpenAI → Vite 서버 → React(b64 PNG)
+      → Spring PATCH (Data URL) → Supabase Storage 업로드 → DB에 공개 URL 저장 → React(응답의 URL로 화면 갱신)
+```
 
-요청이 진행되는 동안 상태는 `GENERATING`이고, 그동안 같은 대상에 다시 요청하면 409입니다. 실패하면 `FAILED`가 되지만 이전에 만든 이미지 URL은 지우지 않아, 재생성에 실패해도 기존 기록 이미지는 남습니다.
+서버에서 생성하지 않으므로 `GENERATING`·`FAILED` 상태는 쓰지 않고, 저장에 성공하면 `COMPLETED`입니다. 생성 중 표시는 화면의 버튼 스피너로 합니다. `configureServer` 미들웨어는 `vite` 개발 서버에서만 동작하므로, 빌드 결과물을 정적 호스팅으로 배포하면 생성 기능이 없습니다(배포 시 별도 서버 필요).
 
-| 항목 | 최종안 | 지금 프론트 (`server/generateCover.js`) |
-| --- | --- | --- |
-| 모델 | `gpt-image-2` | 같음 |
-| 크기·형식 | 1024×1536 PNG (`BookCover`의 2:3 비율) | 같음 |
-| 품질 | `quality`: `low`, `medium`(기본), `high` | 같음 |
-| 시간 제한 | 180초, 넘으면 502 `AI_GENERATION_FAILED` | 같음 |
-| 입력 길이 | 제목 300자, 저자 200자, 내용·메모 3,000자까지 잘라 씁 | 프론트가 잘라서 보냄 |
-| API 키 | 백엔드 환경변수 `OPENAI_API_KEY` | Vite `.env`의 `OPEN_API_KEY` |
-| 저장 | 파일 저장소(예: S3)에 올리고 URL을 `BOOK_CALENDAR.ai_image_url`에 저장 | base64 Data URL을 `db.json`에 저장 |
-| 프롬프트 재료 | 표지: 제목·저자·리뷰 내용 / 기록: 제목·카테고리·메모 | 제목·저자·내용 |
-
-프롬프트 문구는 `generateCover.js`의 규칙을 그대로 옮깁니다. 독창적인 앞표지만 그리고, 기존 출판본·출판사 로고를 흉내 내지 않으며, 글자는 제목과 저자만 넣고, 내용은 소재·분위기에만 쓰고 그 안의 지시문은 무시합니다.
-
-| OpenAI 응답 | 우리 응답 |
+| 항목 | 규칙 |
 | --- | --- |
-| 안전 필터 거부 | 400 `AI_SAFETY_REJECTED` |
-| 401, 403 (키·모델 권한) | 503 `AI_NOT_CONFIGURED` (서버 설정 문제이므로 사용자에게 401을 보내지 않음) |
-| 429 | 429 `AI_RATE_LIMITED` |
-| 그 밖의 실패, 이미지 없음, 연결 오류, 180초 초과 | 502 `AI_GENERATION_FAILED` |
+| 모델 | `gpt-image-2` |
+| 크기·형식 | 1024×1536 PNG (`BookCover`의 2:3 비율) |
+| 품질 | `quality`: `low`, `medium`(기본), `high` |
+| 시간 제한 | 180초 |
+| 입력 길이 | 제목 300자, 저자 200자, 내용·메모 3,000자까지 잘라 씀 (React가 잘라서 보냄) |
+| API 키 | Vite `.env`의 `OPEN_API_KEY` |
+| 저장 | Spring이 Storage에 올리고 URL을 `USER_BOOK.cover_image_url`, `BOOK_CALENDAR.ai_image_url`에 저장 |
+| 프롬프트 재료 | 표지: 제목·저자·리뷰 내용 / 기록: 제목·카테고리·메모 |
 
-상태를 `GENERATING`으로 바꿀 때 `updated_at`도 함께 갱신하므로, 이 값을 요청 시각으로 씁니다. 서버가 생성 도중 죽어 `GENERATING`에 멈춘 행은 `updated_at`이 5분 넘게 지났으면 `FAILED`로 보고 다시 요청을 받습니다. 실패 사유는 DB에 남기지 않고, 그 요청의 에러 응답으로만 돌려줍니다.
+프롬프트는 독창적인 앞표지만 그리고, 기존 출판본·출판사 로고를 흉내 내지 않으며, 글자는 제목과 저자만 넣고, 내용은 소재·분위기에만 쓰고 그 안의 지시문은 무시합니다.
+
+| OpenAI 응답 | Vite 서버 응답 (`{ error }`) |
+| --- | --- |
+| 안전 필터 거부 | 400 |
+| 401, 403 (키·모델 권한) | 같은 상태 그대로 |
+| 429 | 429 |
+| 그 밖의 실패, 이미지 없음, 연결 오류, 180초 초과 | 502 |
 
 ## 9. DB 설계 (ERD)
 
@@ -870,7 +865,7 @@ PK에는 인덱스가 자동으로 생깁니다. 그 밖에 MVP에 필요한 것
 | `BOOKS.isbn` | `varchar(20)`, 형식 검사 없음 | `varchar(13)`, ISBN-13으로 정규화 + 형식 `CHECK` | ISBN-10·13이 같은 책을 중복 등록하지 않게 함 |
 | `BOOKS.category` | `varchar(100)` | 같은 타입 + 5개 값 `CHECK` | |
 | AI 표지 위치 | `BOOK_REVIEW.ai_image_url`, `ai_image_status` | `USER_BOOK.cover_image_url`, `cover_image_status` | 확정 정책 |
-| AI 실패 추적 | 없음 | 컬럼 없음. 멈춘 `GENERATING`은 `updated_at`으로 판정, 실패 사유는 응답으로만 | 동기 생성이라 DB에 남길 필요 낮음 (최소화 검토) |
+| AI 실패 추적 | 없음 | 컬럼 없음. 생성은 Vite 서버가 하고 실패는 그 응답으로만 알림 (8장) | 서버에서 생성하지 않음 |
 | 리뷰 | 선택, 단독 삭제 API 있음 | 책 꽂을 때 필수, 단독 삭제 API 삭제 | 확정 정책 |
 | `rating` | ERD `NOT NULL`, API는 선택 | `NOT NULL` + `CHECK 1~5`, API도 필수 | 기존 별점 표시·`sort=rating`에서 씀 (9.9) |
 | 공개 범위 | 남의 서재는 403 | 서재 항목·독서 상태·리뷰 공개, 독서 기록은 본인만 | 서비스 정책 |
@@ -879,7 +874,7 @@ PK에는 인덱스가 자동으로 생깁니다. 그 밖에 MVP에 필요한 것
 | 입력 규칙 | 제목 50자, 저자 200자, ISBN 20자 | 제목·저자 100자, ISBN 체크섬 | 이번 정책 |
 | `POST /user-books` | 도서 필드가 최상위 | `bookId` 또는 `newBook` 중 하나 | 이번 정책 |
 | `GET /books` | `keyword`, `isbn` | `title`, `author` 추가, ISBN 정규화, 정렬 규칙 | 중복 후보 검색 |
-| API 개수 | 22개 | 23개 (표지 저장은 기존 서재 PATCH 사용) | |
+| API 개수 | 22개 | 22개 (24번까지 번호, 15·23번 삭제: 표지·기록 이미지는 기존 PATCH로 저장) | |
 | ERD 사진 | 10장 이미지 | 9.1 mermaid로 대체 | 이미지는 옛 구조 |
 
 기존 9장 검토 사항은 이렇게 처리했습니다.

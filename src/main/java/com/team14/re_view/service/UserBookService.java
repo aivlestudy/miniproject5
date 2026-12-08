@@ -117,6 +117,7 @@ public class UserBookService {
             changeStatus(userBook, request.readingStatus());
         }
         // 6.6 표지 저장: 내 서재의 PNG를 업로드하고 user_book에 공개 URL과 COMPLETED 상태를 반영한다.
+        // shortcut: 업로드(최대 25초)가 행 잠금·DB 연결(풀 3개)을 쥔 채 실행됨, 동시 업로드가 잦아지면 업로드를 트랜잭션 밖으로 빼고 URL만 짧은 트랜잭션으로 저장
         if (request.coverImageUrl() != null) {
             String publicUrl = coverStorage.upload(userBookId, request.coverImageUrl(), userBook.getCoverImageUrl());
             userBook.setCoverImageUrl(publicUrl);
@@ -127,7 +128,7 @@ public class UserBookService {
     }
 
     // 6.5 삭제: 리뷰·독서 기록은 DB CASCADE로 함께 삭제됨
-    // 캘린더에서 생성한 이미지 정리는 캘린더 이미지 기능에서 처리
+    // shortcut: 독서 기록은 DB CASCADE로 지워져 캘린더 쪽은 삭제를 알 수 없음, 기록 이미지(7.8)가 생기면 여기서 bookCalendarRepository.findAiImageUrlsByUserBookId로 받아 Storage에서 지움
     @Transactional
     public void delete(Long memberId, Long userBookId) {
         UserBook userBook = getOwnedUserBookForUpdate(memberId, userBookId);
