@@ -103,4 +103,18 @@ class SecurityConfigTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
     }
+
+    @Test
+    void 회원_API는_토큰이_필요하고_me는_토큰의_회원으로() throws Exception {
+        mockMvc.perform(get("/api/v1/members/me")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/members/3")).andExpect(status().isUnauthorized());
+
+        String access = "Bearer " + token("access", Instant.now().plus(Duration.ofMinutes(30)));
+        mockMvc.perform(get("/api/v1/members/me").header("Authorization", access)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/members/3").header("Authorization", access)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/members/3/user-books").header("Authorization", access)).andExpect(status().isOk());
+        verify(memberService).getMe(7L);
+        verify(memberService).getProfile(3L);
+        verify(memberService).getUserBooks(3L);
+    }
 }

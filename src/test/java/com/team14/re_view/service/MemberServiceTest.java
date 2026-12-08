@@ -6,7 +6,11 @@ import com.team14.re_view.dto.auth.LoginRequest;
 import com.team14.re_view.dto.auth.LoginResponse;
 import com.team14.re_view.dto.auth.ReissueRequest;
 import com.team14.re_view.dto.auth.SignupRequest;
+import com.team14.re_view.dto.MemberProfileResponse;
+import com.team14.re_view.dto.MyInfoResponse;
+import com.team14.re_view.dto.ReadingSummaryResponse;
 import com.team14.re_view.repository.MemberRepository;
+import com.team14.re_view.repository.UserBookRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -26,7 +30,10 @@ class MemberServiceTest {
     SecretKey key = jwtConfig.jwtSigningKey("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=");
     BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     MemberRepository repository = mock(MemberRepository.class);
-    MemberService service = new MemberService(repository, encoder, jwtConfig.jwtEncoder(key), jwtConfig.jwtDecoder(key));
+    UserBookRepository userBookRepository = mock(UserBookRepository.class);
+    UserBookService userBookService = mock(UserBookService.class);
+    MemberService service = new MemberService(repository, encoder, jwtConfig.jwtEncoder(key), jwtConfig.jwtDecoder(key),
+            userBookRepository, userBookService);
 
     LoginResponse login() {
         Member member = new Member(1L, "reader@example.com", encoder.encode("bookLover123"));
@@ -53,7 +60,8 @@ class MemberServiceTest {
     void 다른_키로_서명한_토큰은_거부된다() {
         String forged = login().refreshToken();
         SecretKey otherKey = jwtConfig.jwtSigningKey("ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=");
-        service = new MemberService(repository, encoder, jwtConfig.jwtEncoder(otherKey), jwtConfig.jwtDecoder(otherKey));
+        service = new MemberService(repository, encoder, jwtConfig.jwtEncoder(otherKey), jwtConfig.jwtDecoder(otherKey),
+                userBookRepository, userBookService);
 
         assertUnauthorized(forged);
     }
@@ -82,5 +90,43 @@ class MemberServiceTest {
     void 짧은_JWT_SECRET은_시작할_때_거부된다() {
         assertThatThrownBy(() -> jwtConfig.jwtSigningKey("bXlzZWNyZXQ="))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 이메일은_앞_3글자만_보이고_3글자_이하면_첫_글자만() {
+        assertThat(MemberProfileResponse.mask("reader@example.com")).isEqualTo("rea***");
+        assertThat(MemberProfileResponse.mask("abcd@example.com")).isEqualTo("abc***");
+        assertThat(MemberProfileResponse.mask("abc@example.com")).isEqualTo("a***");
+        assertThat(MemberProfileResponse.mask("a@example.com")).isEqualTo("a***");
+    }
+
+    @Test
+    void 내_정보는_이메일과_상태별_권수_프로필은_가린_이름() {
+        ReadingSummaryResponse summary = new ReadingSummaryResponse(5L, 2L, 12L);
+        when(repository.findById(1L)).thenReturn(Optional.of(new Member(1L, "reader@example.com", "x")));
+        when(userBookRepository.countByReadingStatus(1L)).thenReturn(summary);
+
+        MyInfoResponse me = service.getMe(1L);
+        MemberProfileResponse profile = service.getProfile(1L);
+
+        assertThat(me).isEqualTo(new MyInfoResponse(1L, "reader@example.com", summary));
+        assertThat(profile).isEqualTo(new MemberProfileResponse(1L, "rea***", summary));
+    }
+
+    @Test
+    void 없는_회원은_내_정보_401_프로필과_서재_404() {
+        when(repository.findById(9L)).thenReturn(Optional.empty());
+        when(repository.existsById(9L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.getMe(9L))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+        assertThatThrownBy(() -> service.getProfile(9L))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> service.getUserBooks(9L))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(userBookService, never()).findAll(any());
     }
 }

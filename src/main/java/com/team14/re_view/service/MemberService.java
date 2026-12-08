@@ -1,6 +1,10 @@
 package com.team14.re_view.service;
 
+import com.team14.re_view.dto.MemberProfileResponse;
+import com.team14.re_view.dto.MyInfoResponse;
+import com.team14.re_view.dto.UserBookResponse;
 import com.team14.re_view.repository.MemberRepository;
+import com.team14.re_view.repository.UserBookRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import com.team14.re_view.domain.Member;
@@ -26,6 +30,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -36,6 +41,8 @@ public class MemberService {
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
     private final JwtDecoder jwtDecoder;
+    private final UserBookRepository userBookRepository;
+    private final UserBookService userBookService;
 
 
     private static final Duration ACCESS_TOKEN_TTL = Duration.ofMinutes(30);
@@ -109,6 +116,35 @@ public class MemberService {
     }
 
 
+
+    // 4.4 내 정보: 토큰은 유효하지만 탈퇴한 회원이면 401
+    @Transactional(readOnly = true)
+    public MyInfoResponse getMe(Long memberId) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED"));
+        return new MyInfoResponse(member.getId(), member.getEmail(), userBookRepository.countByReadingStatus(memberId));
+    }
+
+    // 4.6 회원 프로필 (공개)
+    @Transactional(readOnly = true)
+    public MemberProfileResponse getProfile(Long memberId) {
+        Member member = memberRepository.findById(memberId).orElseThrow(MemberService::memberNotFound);
+        return new MemberProfileResponse(member.getId(), MemberProfileResponse.mask(member.getEmail()),
+                userBookRepository.countByReadingStatus(memberId));
+    }
+
+    // 4.7 회원 서재 (공개): 6.2와 같은 쿼리, 독서 기록은 포함하지 않음
+    @Transactional(readOnly = true)
+    public List<UserBookResponse> getUserBooks(Long memberId) {
+        if (!memberRepository.existsById(memberId)) {
+            throw memberNotFound();
+        }
+        return userBookService.findAll(memberId);
+    }
+
+    private static ResponseStatusException memberNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+    }
 
     private Member authenticate(LoginRequest request){
         Member member = memberRepository.findByEmail(normalizeEmail(request.email())).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"));
