@@ -2,9 +2,11 @@ package com.team14.re_view.config;
 
 import com.team14.re_view.controller.BookCalendarController;
 import com.team14.re_view.controller.MemberController;
+import com.team14.re_view.controller.UserBookController;
 import com.team14.re_view.dto.auth.ReissueResponse;
 import com.team14.re_view.service.BookCalendarService;
 import com.team14.re_view.service.MemberService;
+import com.team14.re_view.service.UserBookService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -25,6 +27,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({BookCalendarController.class, MemberController.class})
+@WebMvcTest({BookCalendarController.class, MemberController.class, UserBookController.class})
 @Import({SecurityConfig.class, JwtConfig.class, WebConfig.class})
 @TestPropertySource(properties = "JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 class SecurityConfigTest {
@@ -43,6 +46,7 @@ class SecurityConfigTest {
     @Autowired JwtEncoder jwtEncoder;
     @MockitoBean BookCalendarService bookCalendarService;
     @MockitoBean MemberService memberService;
+    @MockitoBean UserBookService userBookService;
 
     String token(String tokenType, Instant expiresAt) {
         JwtClaimsSet claims = JwtClaimsSet.builder()
@@ -116,5 +120,17 @@ class SecurityConfigTest {
         verify(memberService).getMe(7L);
         verify(memberService).getProfile(3L);
         verify(memberService).getUserBooks(3L);
+    }
+
+    @Test
+    void 공개_서재는_user_books_public으로_가고_size는_100까지() throws Exception {
+        String access = "Bearer " + token("access", Instant.now().plus(Duration.ofMinutes(30)));
+        mockMvc.perform(get("/api/v1/user-books/public")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/user-books/public").header("Authorization", access)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/user-books/public?page=2&size=100").header("Authorization", access)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/user-books/public?size=101").header("Authorization", access)).andExpect(status().isBadRequest());
+        verify(userBookService).findPublic(0, 20);
+        verify(userBookService).findPublic(2, 100);
+        verify(userBookService, never()).findById(any(), any());
     }
 }

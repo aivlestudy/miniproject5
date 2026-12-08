@@ -10,12 +10,17 @@ import com.team14.re_view.repository.BookReviewRepository;
 import com.team14.re_view.repository.MemberRepository;
 import com.team14.re_view.repository.UserBookRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -221,5 +226,28 @@ class UserBookServiceTest {
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         verify(userBookRepository, never()).save(any());
+    }
+
+    @Test
+    void 공개_서재는_읽는_중_완독만_꽂은_순_최신부터_작성자는_가린_이메일() {
+        UserBook userBook = stored(ReadingStatus.READING, today, null);
+        userBook.getMember().setEmail("reader@example.com");
+        userBook.getBook().setTitle("데미안");
+        BookReview review = reviewRepository.findByUserBook_Id(10L).orElseThrow();
+        when(reviewRepository.findByUserBook_ReadingStatusIn(any(), any()))
+                .thenAnswer(inv -> new PageImpl<>(List.of(review), inv.<Pageable>getArgument(1), 21));
+
+        var res = service.findPublic(1, 20);
+
+        verify(reviewRepository).findByUserBook_ReadingStatusIn(
+                List.of(ReadingStatus.READING, ReadingStatus.COMPLETED),
+                PageRequest.of(1, 20, Sort.by(Sort.Order.desc("userBook.createdAt"), Sort.Order.desc("id"))));
+        assertThat(res.content()).hasSize(1);
+        assertThat(res.content().get(0).memberId()).isEqualTo(1L);
+        assertThat(res.content().get(0).displayName()).isEqualTo("rea***");
+        assertThat(res.content().get(0).userBook().title()).isEqualTo("데미안");
+        assertThat(res.page()).isEqualTo(1);
+        assertThat(res.totalElements()).isEqualTo(21);
+        assertThat(res.hasNext()).isFalse();
     }
 }

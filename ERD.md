@@ -1,7 +1,7 @@
 # RE:VIEW API 명세서 · ERD
 ## 1. 개요
 
-최종안은 프론트엔드 [aivlestudy/miniproject4](https://github.com/aivlestudy/miniproject4)(React 19 + MUI)의 화면과 호출 방식에 맞춘 23개 엔드포인트입니다. 회원가입·로그인·토큰 재발급을 뺀 모든 요청에 JWT가 필요합니다.
+최종안은 프론트엔드 [aivlestudy/miniproject4](https://github.com/aivlestudy/miniproject4)(React 19 + MUI)의 화면과 호출 방식에 맞춘 24개 엔드포인트입니다. 회원가입·로그인·토큰 재발급을 뺀 모든 요청에 JWT가 필요합니다.
 
 | 항목                       | 내용                                                                               |
 | ------------------------ | -------------------------------------------------------------------------------- |
@@ -79,8 +79,8 @@
 
 공개 범위는 이렇습니다.
 
-- 서재 항목·독서 상태·리뷰는 모든 회원에게 공개하며, 다른 회원 것은 4.6·4.7로만 조회합니다.
-- `/user-books/*`(내 서재)와 `/calendars/*`(독서 기록·메모·기록 이미지)는 `USER_BOOK.member_id`가 토큰의 회원과 같은지 확인하고, 다르면 403을 돌려줍니다.
+- 서재 항목·독서 상태·리뷰는 모든 회원에게 공개하며, 다른 회원 것은 4.6·4.7·4.8로만 조회합니다.
+- `/user-books/*`(내 서재, `/user-books/public` 제외)와 `/calendars/*`(독서 기록·메모·기록 이미지)는 `USER_BOOK.member_id`가 토큰의 회원과 같은지 확인하고, 다르면 403을 돌려줍니다.
 
 ## 2. 프론트엔드 연동 (miniproject4 기준)
 
@@ -96,6 +96,7 @@
 | AI 표지               | `POST /api/generate-cover` 후 `PATCH coverImageUrl` | `POST /user-books/{userBookId}/cover`                | 2번 호출 → 1번. 서버가 만들고 저장한 뒤 URL을 돌려줌                |
 | 로그인                 | 없음                                                 | `/auth/*`, `/members/me`                             | 새 화면                                              |
 | 독서 캘린더              | 없음                                                 | `/user-books/{userBookId}/calendars`, `/calendars/*` | 새 화면                                              |
+| 홈 (공개 서재)           | 없음                                                 | `GET /user-books/public`                             | 새 화면. 항목의 `memberId`로 4.6·4.7을 열 수 있음 |
 
 프론트에서 고칠 곳:
 
@@ -110,7 +111,7 @@
 
 ## 3. API 목록
 
-23개 엔드포인트 중 1\~3번만 인증 없이 호출합니다. 공통 도서(`BOOKS`)를 수정·삭제하는 API는 없습니다. 경로는 모두 `/api/v1` 기준입니다.
+24개 엔드포인트 중 1\~3번만 인증 없이 호출합니다. 공통 도서(`BOOKS`)를 수정·삭제하는 API는 없습니다. 경로는 모두 `/api/v1` 기준입니다.
 
 | No | 도메인 | Method | URI | 설명 | 인증 | 관련 테이블 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -137,6 +138,7 @@
 | 21 | 독서 캘린더 | PATCH | `/calendars/{calendarId}` | 기록 수정 | O | BOOK\_CALENDAR |
 | 22 | 독서 캘린더 | DELETE | `/calendars/{calendarId}` | 기록 삭제 | O | BOOK\_CALENDAR |
 | 23 | 독서 캘린더 | POST | `/calendars/{calendarId}/image` | AI 기록 이미지 생성 | O | BOOK\_CALENDAR |
+| 24 | 공개 서재 | GET | `/user-books/public` | 홈: 모든 회원의 읽는 중·완독 책과 리뷰 (공개, 페이지) | O | USER\_BOOK, BOOKS, BOOK\_REVIEW, MEMBER |
 
 리뷰는 책을 꽂을 때(10번) 반드시 함께 만들고 13번에서 고칩니다. 리뷰만 따로 만들거나 지우는 API는 없습니다.
 
@@ -245,6 +247,41 @@ Refresh Token은 DB에 저장하지 않습니다(`REFRESH_TOKEN` 테이블 없�
 다른 회원의 서재 항목·독서 상태·리뷰를 `UserBook`(6.0) 배열로 돌려줍니다. 쿼리는 6.2와 같습니다. 이 API로는 보기만 할 수 있고, 독서 기록(`BOOK_CALENDAR`)은 포함하지 않습니다.
 
 에러: 401 `UNAUTHORIZED`, 404 `MEMBER_NOT_FOUND`
+
+### 4.8 공개 서재 (홈) — `GET /user-books/public`
+
+홈 화면용으로 모든 회원(나 포함)의 서재 항목·리뷰를 모아 돌려줍니다. 독서 상태가 `READING`, `COMPLETED`인 책만 보이고 `WANT_TO_READ`는 빠집니다. 서재에 꽂은 시각(`createdAt`) 최신순이며, 같으면 나중에 만든 리뷰가 먼저입니다. 독서 기록(`BOOK_CALENDAR`)은 포함하지 않습니다.
+
+| Query | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `page` | number | X | 0부터, 기본 0 |
+| `size` | number | X | 기본 20, 최대 100 |
+
+항목은 작성자(`memberId`, `displayName`, 규칙은 4.6)와 `UserBook`(6.0) 필드를 한 단계로 담습니다. `stats`는 없습니다. 페이지 필드는 5.1과 같습니다.
+
+```json
+// GET /api/v1/user-books/public?page=0&size=20
+// 200 OK
+{
+  "content": [
+    {
+      "memberId": 3,
+      "displayName": "rea***",
+      "userBookId": 101,
+      "bookId": 4,
+      "title": "데미안",
+      "...": "6.0의 나머지 필드"
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1,
+  "hasNext": false
+}
+```
+
+에러: 400 `INVALID_INPUT` (`page` < 0, `size`가 1\~100 밖), 401 `UNAUTHORIZED`
 
 ## 5. 도서 API
 
@@ -835,7 +872,7 @@ PK에는 인덱스가 자동으로 생깁니다. 그 밖에 MVP에 필요한 것
 | 입력 규칙 | 제목 50자, 저자 200자, ISBN 20자 | 제목·저자 100자, ISBN 체크섬 | 이번 정책 |
 | `POST /user-books` | 도서 필드가 최상위 | `bookId` 또는 `newBook` 중 하나 | 이번 정책 |
 | `GET /books` | `keyword`, `isbn` | `title`, `author` 추가, ISBN 정규화, 정렬 규칙 | 중복 후보 검색 |
-| API 개수 | 22개 | 23개 (리뷰만 삭제 제거, 공개 조회 2개 추가) | |
+| API 개수 | 22개 | 24개 (리뷰만 삭제 제거, 공개 조회 3개 추가) | |
 | ERD 사진 | 10장 이미지 | 9.1 mermaid로 대체 | 이미지는 옛 구조 |
 
 기존 9장 검토 사항은 이렇게 처리했습니다.
