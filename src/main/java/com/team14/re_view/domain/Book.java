@@ -8,7 +8,7 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.Immutable;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 // 공통 도서: 최초 등록 후 수정·삭제하지 않음 (@Immutable이면 Hibernate가 UPDATE를 보내지 않음)
 @Entity
@@ -39,7 +39,7 @@ public class Book {
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     // 1.3·5.1: 하이픈·공백 제거 → ISBN-10/13 체크섬 검사 → ISBN-13으로 반환. 형식·체크섬이 틀리면 null
     public static String normalizeIsbn(String raw) {
