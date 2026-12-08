@@ -20,6 +20,9 @@ public record CalendarUpdateRequest(
         Integer readingMinutes,
 
         @Size(max = 1000, message = "메모는 1,000자까지 쓸 수 있습니다.")
-        String memo
+        String memo,
+
+        // 7.8 기록 이미지 저장: Vite 서버가 만든 PNG Data URL (data:image/png;base64,...)
+        String aiImageUrl
 ) {
 }

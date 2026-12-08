@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+// 표지(6.6)와 독서 기록 이미지(7.8) 공용. 폴더: 표지 {userBookId}/, 기록 calendars/{calendarId}/
 @Slf4j
 @Service
 public class SupabaseCoverStorage {
@@ -50,15 +51,15 @@ public class SupabaseCoverStorage {
         return RestClient.builder().requestFactory(factory);
     }
 
-    // 6.6 표지 저장: 서재 항목에 새 파일 이름을 발급하고 업로드한 PNG의 공개 주소를 반환한다.
-    public String upload(Long userBookId, String dataUrl, String oldUrl) {
+    // 6.6·7.8 이미지 저장: 폴더에 새 파일 이름을 발급하고 업로드한 PNG의 공개 주소를 반환한다.
+    public String upload(String dir, String dataUrl, String oldUrl) {
         byte[] png = CoverPng.decode(dataUrl);
         if (!configured) {
             throw new BusinessException(ErrorCode.COVER_STORAGE_NOT_CONFIGURED);
         }
 
         String filename = UUID.randomUUID() + ".png";
-        String key = userBookId + "/" + filename;
+        String key = dir + "/" + filename;
         String url = publicBase + key;
         // 6.6 표지 교체: DB 커밋 후 이전 파일을, 롤백 후 이번 업로드 파일을 정리한다.
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -67,13 +68,13 @@ public class SupabaseCoverStorage {
                 if (status == STATUS_ROLLED_BACK) {
                     remove(key);
                 } else if (status == STATUS_COMMITTED) {
-                    removeOwnedCover(userBookId, oldUrl);
+                    removeOwned(dir, oldUrl);
                 }
             }
         });
         try {
-            // 6.6 Storage 업로드: PNG 바이트를 버킷의 {userBookId}/{UUID}.png 경로로 보낸다.
-            client.post().uri("/{bucket}/{id}/{name}", bucket, userBookId, filename)
+            // Storage 업로드: PNG 바이트를 버킷의 {dir}/{UUID}.png 경로로 보낸다. dir의 '/'는 경로 구분자로 남김
+            client.post().uri("/{bucket}/" + dir + "/{name}", bucket, filename)
                     .contentType(MediaType.IMAGE_PNG).body(png).retrieve().toBodilessEntity();
         } catch (RestClientException e) {
             throw new BusinessException(ErrorCode.COVER_UPLOAD_FAILED);
@@ -81,19 +82,20 @@ public class SupabaseCoverStorage {
         return url;
     }
 
-    // 6.5 서재에서 삭제: DB 삭제가 커밋된 뒤 해당 서재의 표지 파일을 정리한다.
-    public void deleteAfterCommit(Long userBookId, String url) {
+    // 6.5·7.7 삭제: DB 삭제가 커밋된 뒤 그 폴더의 이미지 파일을 정리한다.
+    public void deleteAfterCommit(String dir, String url) {
         if (url == null) return;
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                removeOwnedCover(userBookId, url);
+                removeOwned(dir, url);
             }
         });
     }
 
-    private void removeOwnedCover(Long userBookId, String url) {
-        String prefix = publicBase + userBookId + "/";
+    // 우리가 그 폴더에 올린 {UUID}.png만 지움 (다른 경로의 파일은 건드리지 않음)
+    private void removeOwned(String dir, String url) {
+        String prefix = publicBase + dir + "/";
         if (configured && url != null && url.startsWith(prefix)
                 && url.substring(prefix.length()).matches("[a-f0-9-]{36}\\.png")) {
             remove(url.substring(publicBase.length()));

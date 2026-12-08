@@ -1,5 +1,6 @@
 package com.team14.re_view.service;
 
+import com.team14.re_view.domain.AiImageStatus;
 import com.team14.re_view.domain.BookCalendar;
 import com.team14.re_view.domain.ReadingStatus;
 import com.team14.re_view.domain.UserBook;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +26,7 @@ import java.util.List;
 public class BookCalendarService {
     private final BookCalendarRepository bookCalendarRepository;
     private final UserBookService userBookService;
+    private final SupabaseCoverStorage imageStorage;
 
     // 7.1 기록 작성
     @Transactional
@@ -74,10 +77,10 @@ public class BookCalendarService {
         return CalendarResponse.from(getOwnedCalendar(memberId, calendarId));
     }
 
-    // 7.6 기록 수정: null이 아닌 필드만 반영, AI 이미지는 그대로 둠
+    // 7.6 기록 수정: null이 아닌 필드만 반영. 7.8 aiImageUrl이 오면 이미지 저장
     @Transactional
     public CalendarResponse update(Long memberId, Long calendarId, CalendarUpdateRequest request) {
-        BookCalendar calendar = getOwnedCalendar(memberId, calendarId);
+        BookCalendar calendar = getOwnedCalendarForUpdate(memberId, calendarId);
         if (request.readingDate() != null) {
             calendar.setReadingDate(request.readingDate());
         }
@@ -90,21 +93,34 @@ public class BookCalendarService {
         if (request.memo() != null) {
             calendar.setMemo(request.memo());
         }
+        // shortcut: 업로드가 행 잠금·DB 연결을 쥔 채 실행됨 (6.6 표지와 같음), 동시 업로드가 잦아지면 트랜잭션 밖으로 뺌
+        if (request.aiImageUrl() != null) {
+            calendar.setAiImageUrl(imageStorage.upload("calendars/" + calendarId, request.aiImageUrl(), calendar.getAiImageUrl()));
+            calendar.setAiImageStatus(AiImageStatus.COMPLETED);
+        }
         bookCalendarRepository.flush(); // updatedAt이 응답에 반영되도록 먼저 UPDATE
         return CalendarResponse.from(calendar);
     }
 
-    // 7.7 기록 삭제
-    // shortcut: AI 이미지 파일 삭제는 D의 deleteImage(url)가 머지되면 여기서 호출
+    // 7.7 기록 삭제: 이미지 파일은 DB 삭제가 커밋된 뒤 정리
     @Transactional
     public void delete(Long memberId, Long calendarId) {
-        bookCalendarRepository.delete(getOwnedCalendar(memberId, calendarId));
+        BookCalendar calendar = getOwnedCalendarForUpdate(memberId, calendarId);
+        imageStorage.deleteAfterCommit("calendars/" + calendarId, calendar.getAiImageUrl());
+        bookCalendarRepository.delete(calendar);
     }
 
-    // D(기록 이미지)가 재사용: 없으면 404, 다른 회원의 기록이면 403
+    // 기록 권한 확인: 없으면 404, 다른 회원의 기록이면 403
     public BookCalendar getOwnedCalendar(Long memberId, Long calendarId) {
-        BookCalendar calendar = bookCalendarRepository.findById(calendarId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.CALENDAR_NOT_FOUND));
+        return requireOwner(memberId, bookCalendarRepository.findById(calendarId));
+    }
+
+    private BookCalendar getOwnedCalendarForUpdate(Long memberId, Long calendarId) {
+        return requireOwner(memberId, bookCalendarRepository.findForUpdate(calendarId));
+    }
+
+    private BookCalendar requireOwner(Long memberId, Optional<BookCalendar> result) {
+        BookCalendar calendar = result.orElseThrow(() -> new BusinessException(ErrorCode.CALENDAR_NOT_FOUND));
         checkOwner(calendar.getUserBook(), memberId);
         return calendar;
     }

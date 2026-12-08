@@ -135,7 +135,7 @@ AI 이미지 생성 오류(안전 필터, 사용 한도, OpenAI 장애)는 Sprin
 | 18 | 독서 캘린더 | GET | `/calendars/monthly` | 월별 캘린더 | O | BOOK\_CALENDAR, USER\_BOOK, BOOKS |
 | 19 | 독서 캘린더 | GET | `/calendars/daily` | 하루 기록 | O | BOOK\_CALENDAR, USER\_BOOK, BOOKS |
 | 20 | 독서 캘린더 | GET | `/calendars/{calendarId}` | 기록 상세 | O | BOOK\_CALENDAR |
-| 21 | 독서 캘린더 | PATCH | `/calendars/{calendarId}` | 기록 수정, AI 기록 이미지 저장 (7.8, 구현 예정) | O | BOOK\_CALENDAR |
+| 21 | 독서 캘린더 | PATCH | `/calendars/{calendarId}` | 기록 수정, AI 기록 이미지 저장 (7.8) | O | BOOK\_CALENDAR |
 | 22 | 독서 캘린더 | DELETE | `/calendars/{calendarId}` | 기록 삭제 | O | BOOK\_CALENDAR |
 | 23 | 독서 캘린더 | - | (삭제) | AI 기록 이미지 생성 → 21번 PATCH로 저장 (7.8) | - | - |
 | 24 | 공개 서재 | GET | `/user-books/public` | 홈: 모든 회원의 읽는 중·완독 책과 리뷰 (공개, 페이지) | O | USER\_BOOK, BOOKS, BOOK\_REVIEW, MEMBER |
@@ -493,7 +493,7 @@ Refresh Token은 DB에 저장하지 않습니다(`REFRESH_TOKEN` 테이블 없�
 
 ### 6.5 서재에서 삭제 — `DELETE /user-books/{userBookId}`
 
-응답은 `200 {}`입니다. DB에서 서재 항목을 삭제하면 리뷰와 독서 기록도 함께 삭제됩니다. DB 삭제가 커밋된 후 이 항목의 Storage 표지 파일 삭제를 요청합니다. 에러: 403 `FORBIDDEN`, 404 `USER_BOOK_NOT_FOUND`
+응답은 `200 {}`입니다. DB에서 서재 항목을 삭제하면 리뷰와 독서 기록도 함께 삭제됩니다. DB 삭제가 커밋된 후 이 항목의 표지 파일과 독서 기록의 AI 이미지 파일을 Storage에서 지웁니다. 에러: 403 `FORBIDDEN`, 404 `USER_BOOK_NOT_FOUND`
 
 ### 6.6 AI 표지 저장 — `PATCH /user-books/{userBookId}`
 
@@ -613,15 +613,15 @@ Spring은 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`을 �
 
 ### 7.6 기록 수정 — `PATCH /calendars/{calendarId}`
 
-`readingDate`, `pagesRead`, `readingMinutes`, `memo` 중 보낸 필드만 바꾸고 수정된 `Calendar`를 돌려줍니다. 규칙은 7.1과 같고, 이미 만든 AI 이미지는 그대로 둡니다. 에러: 400 `INVALID_INPUT`, 403 `FORBIDDEN`, 404 `CALENDAR_NOT_FOUND`
+`readingDate`, `pagesRead`, `readingMinutes`, `memo`, `aiImageUrl` 중 보낸 필드만 바꾸고 수정된 `Calendar`를 돌려줍니다. 규칙은 7.1과 같고, `aiImageUrl`을 보내지 않으면 이미 만든 AI 이미지는 그대로 둡니다. `aiImageUrl`은 7.8을 따릅니다. 에러: 400 `INVALID_INPUT`, 403 `FORBIDDEN`, 404 `CALENDAR_NOT_FOUND` (+ 7.8의 이미지 에러)
 
 ### 7.7 기록 삭제 — `DELETE /calendars/{calendarId}`
 
-응답은 `200 {}`이며, AI 이미지 파일도 함께 지웁니다. 에러: 403 `FORBIDDEN`, 404 `CALENDAR_NOT_FOUND`
+응답은 `200 {}`이며, DB 삭제가 커밋된 후 AI 이미지 파일도 Storage에서 지웁니다. 에러: 403 `FORBIDDEN`, 404 `CALENDAR_NOT_FOUND`
 
-### 7.8 AI 기록 이미지 저장 — `PATCH /calendars/{calendarId}` (구현 예정)
+### 7.8 AI 기록 이미지 저장 — `PATCH /calendars/{calendarId}`
 
-표지(6.6)와 같은 방식입니다. Vite 서버가 OpenAI로 이미지를 만들고, React가 7.6 기록 수정 API에 PNG Data URL을 `aiImageUrl`로 보냅니다. Spring은 PNG를 검증해 Storage에 올리고, 공개 URL을 `BOOK_CALENDAR.ai_image_url`에, `COMPLETED`를 `ai_image_status`에 저장합니다. 프롬프트는 책 제목·카테고리와 기록의 `memo`로 만들며, `memo`가 비어 있으면 책 정보만 씁니다.
+표지(6.6)와 같은 방식입니다. Vite 서버가 OpenAI로 이미지를 만들고, React가 7.6 기록 수정 API에 PNG Data URL을 `aiImageUrl`로 보냅니다. Spring은 PNG를 검증해(6.6과 같은 규칙) Storage의 `calendars/{calendarId}/{UUID}.png`에 올리고, 공개 URL을 `BOOK_CALENDAR.ai_image_url`에, `COMPLETED`를 `ai_image_status`에 저장합니다. 프롬프트는 책 제목·카테고리와 기록의 `memo`로 만들며, `memo`가 비어 있으면 책 정보만 씁니다.
 
 ```json
 // Request
@@ -814,7 +814,7 @@ PostgreSQL의 UNIQUE는 `NULL`을 여러 개 허용하므로, ISBN이 없는 책
 | `USER_BOOK` — `BOOK_REVIEW` | 1 : 1 | `BOOK_REVIEW.user_book_id` (UNIQUE) | 서재 항목과 함께 삭제 (CASCADE) |
 | `USER_BOOK` — `BOOK_CALENDAR` | 1 : 0..N | `BOOK_CALENDAR.user_book_id` | 서재 항목과 함께 삭제 (CASCADE) |
 
-`MEMBER`와 `BOOKS`은 `USER_BOOK`을 거쳐 N : M 관계입니다. CASCADE는 DB 행에 적용됩니다. 서재 표지 파일은 6.5에 따라 DB 삭제 커밋 후 서버가 Storage에서 정리합니다.
+`MEMBER`와 `BOOKS`은 `USER_BOOK`을 거쳐 N : M 관계입니다. CASCADE는 DB 행에 적용됩니다. 표지·기록 이미지 파일은 6.5·7.7에 따라 DB 삭제 커밋 후 서버가 Storage에서 정리합니다.
 
 ### 9.5 인덱스
 
