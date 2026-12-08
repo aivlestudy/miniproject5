@@ -3,6 +3,8 @@ package com.team14.re_view.service;
 import com.team14.re_view.dto.MemberProfileResponse;
 import com.team14.re_view.dto.MyInfoResponse;
 import com.team14.re_view.dto.UserBookResponse;
+import com.team14.re_view.exception.BusinessException;
+import com.team14.re_view.exception.ErrorCode;
 import com.team14.re_view.repository.MemberRepository;
 import com.team14.re_view.repository.UserBookRepository;
 import lombok.RequiredArgsConstructor;
@@ -11,10 +13,8 @@ import com.team14.re_view.domain.Member;
 import com.team14.re_view.dto.auth.SignupRequest;
 import com.team14.re_view.dto.auth.SignupResponse;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 import com.team14.re_view.dto.auth.LoginRequest;
 import com.team14.re_view.dto.auth.LoginResponse;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -53,7 +53,7 @@ public class MemberService {
     public SignupResponse signup(SignupRequest request){
         String email = normalizeEmail(request.email());
         if(memberRepository.existsByEmail(email)){
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "DUPLICATE_EMAIL");
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
 
         Member member = new Member();
@@ -65,7 +65,7 @@ public class MemberService {
             savedMember = memberRepository.save(member);
         } catch (DataIntegrityViolationException ex) {
             // 동시 가입 요청이 exists 검사를 함께 통과한 경우 DB UNIQUE 제약이 막아준다
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "DUPLICATE_EMAIL");
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
 
         return new SignupResponse(savedMember.getId(), savedMember.getEmail());
@@ -95,16 +95,16 @@ public class MemberService {
 
             // 만료·서명 검사는 JwtDecoder 기본 검증기가 한다
             if (!"refresh".equals(jwt.getClaimAsString("token_type"))) {
-                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+                throw new BusinessException(ErrorCode.UNAUTHORIZED);
             }
 
             memberId = Long.parseLong(jwt.getSubject());
         } catch (BadJwtException | NumberFormatException ex) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
 
         if (!memberRepository.existsById(memberId)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
 
         return new ReissueResponse(
@@ -121,7 +121,7 @@ public class MemberService {
     @Transactional(readOnly = true)
     public MyInfoResponse getMe(Long memberId) {
         Member member = memberRepository.findById(memberId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         return new MyInfoResponse(member.getId(), member.getEmail(), userBookRepository.countByReadingStatus(memberId));
     }
 
@@ -142,15 +142,15 @@ public class MemberService {
         return userBookService.findAll(memberId);
     }
 
-    private static ResponseStatusException memberNotFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+    private static BusinessException memberNotFound() {
+        return new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
     }
 
     private Member authenticate(LoginRequest request){
-        Member member = memberRepository.findByEmail(normalizeEmail(request.email())).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"));
+        Member member = memberRepository.findByEmail(normalizeEmail(request.email())).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
 
         if(!passwordEncoder.matches(request.password(), member.getPasswordHash())){
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
         return member;
     }

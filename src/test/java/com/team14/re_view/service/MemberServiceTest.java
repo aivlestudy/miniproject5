@@ -9,13 +9,13 @@ import com.team14.re_view.dto.auth.SignupRequest;
 import com.team14.re_view.dto.MemberProfileResponse;
 import com.team14.re_view.dto.MyInfoResponse;
 import com.team14.re_view.dto.ReadingSummaryResponse;
+import com.team14.re_view.exception.BusinessException;
+import com.team14.re_view.exception.ErrorCode;
 import com.team14.re_view.repository.MemberRepository;
 import com.team14.re_view.repository.UserBookRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.web.server.ResponseStatusException;
 
 import javax.crypto.SecretKey;
 import java.util.Optional;
@@ -44,8 +44,8 @@ class MemberServiceTest {
 
     void assertUnauthorized(String token) {
         assertThatThrownBy(() -> service.reissue(new ReissueRequest(token)))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.UNAUTHORIZED));
     }
 
     @Test
@@ -72,8 +72,8 @@ class MemberServiceTest {
                 .thenReturn(Optional.of(new Member(1L, "reader@example.com", encoder.encode("bookLover123"))));
 
         assertThatThrownBy(() -> service.login(new LoginRequest("reader@example.com", "wrong1234")))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
     }
 
     @Test
@@ -82,8 +82,8 @@ class MemberServiceTest {
         when(repository.save(any())).thenThrow(new DataIntegrityViolationException("duplicate"));
 
         assertThatThrownBy(() -> service.signup(new SignupRequest("Reader@Example.com", "bookLover123")))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DUPLICATE_EMAIL));
     }
 
     @Test
@@ -119,14 +119,14 @@ class MemberServiceTest {
         when(repository.existsById(9L)).thenReturn(false);
 
         assertThatThrownBy(() -> service.getMe(9L))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UNAUTHORIZED));
         assertThatThrownBy(() -> service.getProfile(9L))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MEMBER_NOT_FOUND));
         assertThatThrownBy(() -> service.getUserBooks(9L))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MEMBER_NOT_FOUND));
         verify(userBookService, never()).findAll(any());
     }
 }

@@ -7,18 +7,17 @@ import com.team14.re_view.dto.CalendarCreateRequest;
 import com.team14.re_view.dto.CalendarResponse;
 import com.team14.re_view.dto.CalendarUpdateRequest;
 import com.team14.re_view.dto.MonthlyCalendarResponse;
+import com.team14.re_view.exception.BusinessException;
+import com.team14.re_view.exception.ErrorCode;
 import com.team14.re_view.repository.BookCalendarRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 
-// shortcut: 에러는 임시로 ResponseStatusException(상태 코드만 맞춤), 3일차 BusinessException(ErrorCode.X)가 머지되면 교체
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -105,14 +104,14 @@ public class BookCalendarService {
     // D(기록 이미지)가 재사용: 없으면 404, 다른 회원의 기록이면 403
     public BookCalendar getOwnedCalendar(Long memberId, Long calendarId) {
         BookCalendar calendar = bookCalendarRepository.findById(calendarId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "독서 기록을 찾을 수 없습니다."));
+                .orElseThrow(() -> new BusinessException(ErrorCode.CALENDAR_NOT_FOUND));
         checkOwner(calendar.getUserBook(), memberId);
         return calendar;
     }
 
     private void checkOwner(UserBook userBook, Long memberId) {
         if (!userBook.getMember().getId().equals(memberId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "다른 회원의 독서 기록에는 접근할 수 없습니다.");
+            throw new BusinessException(ErrorCode.FORBIDDEN, "다른 회원의 독서 기록에는 접근할 수 없습니다.");
         }
     }
 }
