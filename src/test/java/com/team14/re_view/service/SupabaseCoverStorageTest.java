@@ -58,7 +58,7 @@ class SupabaseCoverStorageTest {
         server.expect(requestTo(BASE + "/" + BUCKET)).andExpect(method(HttpMethod.DELETE))
                 .andExpect(content().json("{\"prefixes\":[\"" + oldKey + "\"]}")).andRespond(withSuccess());
 
-        String url = storage.upload(10L, DATA_URL, PUBLIC + oldKey);
+        String url = storage.upload("10", DATA_URL, PUBLIC + oldKey);
         assertThat(url).startsWith(PUBLIC + "10/").endsWith(".png");
         TransactionSynchronizationManager.getSynchronizations().get(0).afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
     }
@@ -70,16 +70,33 @@ class SupabaseCoverStorageTest {
         server.expect(requestTo(BASE + "/" + BUCKET)).andExpect(method(HttpMethod.DELETE))
                 .andExpect(request -> content().json("{\"prefixes\":[\"" + uploaded[0] + "\"]}").match(request))
                 .andRespond(withSuccess());
-        String url = storage.upload(10L, DATA_URL, null);
+        String url = storage.upload("10", DATA_URL, null);
         uploaded[0] = url.substring(PUBLIC.length());
         TransactionSynchronizationManager.getSynchronizations().get(0).afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+    }
+
+    @Test
+    void calendarImagesGoToTheirOwnFolderAndDeleteOnlyOwnedFiles() {
+        String oldKey = "calendars/5/8a0777da-a913-43f1-98bb-b87a86449186.png";
+        server.expect(request -> assertThat(request.getURI().toString()).startsWith(BASE + "/" + BUCKET + "/calendars/5/"))
+                .andExpect(method(HttpMethod.POST)).andRespond(withSuccess());
+        server.expect(requestTo(BASE + "/" + BUCKET)).andExpect(method(HttpMethod.DELETE))
+                .andExpect(content().json("{\"prefixes\":[\"" + oldKey + "\"]}")).andRespond(withSuccess());
+
+        String url = storage.upload("calendars/5", DATA_URL, PUBLIC + oldKey);
+        assertThat(url).startsWith(PUBLIC + "calendars/5/").endsWith(".png");
+        TransactionSynchronizationManager.getSynchronizations().get(0).afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
+
+        // 다른 폴더(표지 10/)의 파일은 기록 삭제로 지우지 않음
+        storage.deleteAfterCommit("calendars/5", PUBLIC + "10/8a0777da-a913-43f1-98bb-b87a86449186.png");
+        TransactionSynchronizationManager.getSynchronizations().get(1).afterCommit();
     }
 
     @Test
     void invalidPngDoesNotReachStorage() {
         for (String invalid : List.of("https://example.test/image", "data:image/png;base64,@@@@",
                 "data:image/png;base64,aGVsbG8=")) {
-            assertThatThrownBy(() -> storage.upload(10L, invalid, null))
+            assertThatThrownBy(() -> storage.upload("10", invalid, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
         }
@@ -88,7 +105,7 @@ class SupabaseCoverStorageTest {
     @Test
     void storageFailureReturnsBadGateway() {
         server.expect(method(HttpMethod.POST)).andRespond(withServerError());
-        assertThatThrownBy(() -> storage.upload(10L, DATA_URL, null))
+        assertThatThrownBy(() -> storage.upload("10", DATA_URL, null))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.COVER_UPLOAD_FAILED));
     }

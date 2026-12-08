@@ -27,7 +27,8 @@ class BookCalendarServiceTest {
     // 서재 권한 확인은 UserBookService.getOwnedUserBook이 하므로 실제 객체를 씀
     UserBookService userBookService = new UserBookService(userBookRepository, mock(BookReviewRepository.class),
             mock(BookRepository.class), mock(MemberRepository.class), calendarRepository, mock(SupabaseCoverStorage.class));
-    BookCalendarService service = new BookCalendarService(calendarRepository, userBookService);
+    SupabaseCoverStorage storage = mock(SupabaseCoverStorage.class);
+    BookCalendarService service = new BookCalendarService(calendarRepository, userBookService, storage);
 
     UserBook userBook(Long ownerId, ReadingStatus status) {
         Member member = new Member();
@@ -99,13 +100,53 @@ class BookCalendarServiceTest {
         calendar.setPagesRead(20);
         calendar.setReadingMinutes(40);
         calendar.setMemo("원래 메모");
-        when(calendarRepository.findById(5L)).thenReturn(Optional.of(calendar));
+        when(calendarRepository.findForUpdate(5L)).thenReturn(Optional.of(calendar));
 
-        CalendarResponse res = service.update(1L, 5L, new CalendarUpdateRequest(null, 35, null, null));
+        CalendarResponse res = service.update(1L, 5L, new CalendarUpdateRequest(null, 35, null, null, null));
 
         assertThat(res.pagesRead()).isEqualTo(35);
         assertThat(res.readingDate()).isEqualTo(LocalDate.of(2026, 12, 1));
         assertThat(res.readingMinutes()).isEqualTo(40);
         assertThat(res.memo()).isEqualTo("원래 메모");
+        assertThat(res.aiImageStatus()).isEqualTo(AiImageStatus.NOT_GENERATED);
+        verifyNoInteractions(storage);
+    }
+
+    BookCalendar storedCalendar(Long ownerId) {
+        BookCalendar calendar = new BookCalendar();
+        calendar.setId(5L);
+        calendar.setUserBook(userBook(ownerId, ReadingStatus.READING));
+        calendar.setReadingDate(LocalDate.of(2026, 12, 1));
+        calendar.setAiImageUrl("old-url");
+        when(calendarRepository.findForUpdate(5L)).thenReturn(Optional.of(calendar));
+        return calendar;
+    }
+
+    @Test
+    void 기록_이미지는_본인_기록만_저장하고_COMPLETED로() {
+        storedCalendar(2L);
+        CalendarUpdateRequest request = new CalendarUpdateRequest(null, null, null, null, "data:image/png;base64,AAAA");
+
+        assertThatThrownBy(() -> service.update(1L, 5L, request))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        verifyNoInteractions(storage);
+
+        storedCalendar(1L);
+        when(storage.upload("calendars/5", "data:image/png;base64,AAAA", "old-url")).thenReturn("new-url");
+        CalendarResponse res = service.update(1L, 5L, request);
+
+        assertThat(res.aiImageUrl()).isEqualTo("new-url");
+        assertThat(res.aiImageStatus()).isEqualTo(AiImageStatus.COMPLETED);
+    }
+
+    @Test
+    void 기록을_지우면_이미지는_커밋_후_정리한다() {
+        BookCalendar calendar = storedCalendar(1L);
+
+        service.delete(1L, 5L);
+
+        verify(storage).deleteAfterCommit("calendars/5", "old-url");
+        verify(calendarRepository).delete(calendar);
     }
 }

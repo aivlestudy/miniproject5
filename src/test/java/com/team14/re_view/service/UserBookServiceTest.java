@@ -227,15 +227,31 @@ class UserBookServiceTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
         verifyNoInteractions(storage);
 
-        when(storage.upload(10L, dataUrl, null)).thenReturn(publicUrl);
+        when(storage.upload("10", dataUrl, null)).thenReturn(publicUrl);
         UserBookResponse response = service.update(1L, 10L, request);
         assertThat(book.getCoverImageUrl()).isEqualTo(publicUrl);
         assertThat(response.coverImageUrl()).isEqualTo(publicUrl);
         assertThat(response.coverImageStatus()).isEqualTo(AiImageStatus.COMPLETED);
 
         assertThat(patchStatus(ReadingStatus.READING).coverImageUrl()).isEqualTo(publicUrl);
-        verify(storage).upload(10L, dataUrl, null);
+        verify(storage).upload("10", dataUrl, null);
         verifyNoMoreInteractions(storage);
+    }
+
+    @Test
+    void 서재를_지우면_표지와_기록_이미지를_커밋_후_정리한다() {
+        UserBook book = stored(ReadingStatus.READING, today, null);
+        book.setCoverImageUrl("cover-url");
+        BookCalendar calendar = new BookCalendar();
+        calendar.setId(7L);
+        calendar.setAiImageUrl("record-url");
+        when(calendarRepository.findByUserBook_IdAndAiImageUrlIsNotNull(10L)).thenReturn(List.of(calendar));
+
+        service.delete(1L, 10L);
+
+        verify(storage).deleteAfterCommit("10", "cover-url");
+        verify(storage).deleteAfterCommit("calendars/7", "record-url");
+        verify(userBookRepository).delete(book);
     }
 
     UserBookResponse createNew(String isbn) {
