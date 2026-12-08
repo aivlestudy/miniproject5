@@ -4,8 +4,11 @@ import com.team14.re_view.domain.Book;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
+import java.util.Optional;
 
 public interface BookRepository extends JpaRepository<Book, Long> {
 
@@ -31,4 +34,17 @@ public interface BookRepository extends JpaRepository<Book, Long> {
             nativeQuery = true)
     Page<Book> search(@Param("isbn") String isbn, @Param("title") String title, @Param("author") String author,
                       @Param("keyword") String keyword, @Param("category") String category, Pageable pageable);
+
+    Optional<Book> findByIsbn(String isbn);
+
+    // 9.6.2: 같은 ISBN을 동시에 등록해도 BOOKS는 하나만 생김. 이후 findByIsbn으로 가져옴
+    // created_at은 application.yaml의 jdbc.time_zone(Asia/Seoul)과 같은 기준으로 저장
+    @Modifying
+    @Query(value = """
+            INSERT INTO books (isbn, title, author, category, created_at)
+            VALUES (:isbn, :title, :author, :category, now() AT TIME ZONE 'Asia/Seoul')
+            ON CONFLICT (isbn) DO NOTHING
+            """, nativeQuery = true)
+    void insertIfIsbnAbsent(@Param("isbn") String isbn, @Param("title") String title,
+                            @Param("author") String author, @Param("category") String category);
 }

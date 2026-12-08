@@ -1,0 +1,40 @@
+package com.team14.re_view.dto;
+
+import com.team14.re_view.domain.Category;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class UserBookCreateRequestTest {
+    Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+    String content = "열 글자 넘는 감상문입니다.";
+
+    boolean valid(Long bookId, UserBookCreateRequest.NewBook newBook) {
+        return validator.validate(new UserBookCreateRequest(bookId, newBook, null, 4, content)).isEmpty();
+    }
+
+    UserBookCreateRequest.NewBook book(String title) {
+        return new UserBookCreateRequest.NewBook(title, "헤르만 헤세", null, Category.소설);
+    }
+
+    @Test
+    void bookId와_newBook은_정확히_하나만() {
+        assertThat(valid(15L, null)).isTrue();
+        assertThat(valid(null, book("데미안"))).isTrue();
+        assertThat(valid(15L, book("데미안"))).isFalse();
+        assertThat(valid(null, null)).isFalse();
+    }
+
+    @Test
+    void 새_도서_제목은_공백_제외_1에서_100자() {
+        assertThat(valid(null, book("가"))).isTrue();
+        assertThat(valid(null, book("  가  "))).isTrue();
+        assertThat(valid(null, book("가".repeat(100)))).isTrue();
+        assertThat(valid(null, book("가".repeat(101)))).isFalse();
+        assertThat(valid(null, book("   "))).isFalse();
+        assertThat(valid(null, book(null))).isFalse();
+        assertThat(valid(null, new UserBookCreateRequest.NewBook("데미안", "헤세", null, null))).isFalse();
+    }
+}

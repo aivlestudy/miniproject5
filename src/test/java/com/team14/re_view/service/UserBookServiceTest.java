@@ -159,8 +159,8 @@ class UserBookServiceTest {
         when(userBookRepository.save(any())).thenAnswer(inv -> { stamp(inv.getArgument(0), created); return inv.getArgument(0); });
         when(reviewRepository.save(any())).thenAnswer(inv -> { stamp(inv.getArgument(0), created); return inv.getArgument(0); });
 
-        UserBookResponse want = service.create(1L, new UserBookCreateRequest(15L, ReadingStatus.WANT_TO_READ, 4, "읽고 싶은 책이라 등록했다."));
-        UserBookResponse def = service.create(1L, new UserBookCreateRequest(15L, null, 4, "읽고 싶은 책이라 등록했다."));
+        UserBookResponse want = service.create(1L, new UserBookCreateRequest(15L, null, ReadingStatus.WANT_TO_READ, 4, "읽고 싶은 책이라 등록했다."));
+        UserBookResponse def = service.create(1L, new UserBookCreateRequest(15L, null, null, 4, "읽고 싶은 책이라 등록했다."));
 
         assertThat(want.readingStatus()).isEqualTo(ReadingStatus.WANT_TO_READ);
         assertThat(want.startedAt()).isNull();
@@ -176,9 +176,50 @@ class UserBookServiceTest {
         when(bookRepository.findById(15L)).thenReturn(Optional.of(book));
         when(userBookRepository.findByMember_IdAndBook_Id(1L, 15L)).thenReturn(Optional.of(new UserBook()));
 
-        assertThatThrownBy(() -> service.create(1L, new UserBookCreateRequest(15L, null, 4, "열 글자 넘는 감상문입니다.")))
+        assertThatThrownBy(() -> service.create(1L, new UserBookCreateRequest(15L, null, null, 4, "열 글자 넘는 감상문입니다.")))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verify(userBookRepository, never()).save(any());
+    }
+
+    UserBookResponse createNew(String isbn) {
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(new Member()));
+        when(userBookRepository.findByMember_IdAndBook_Id(any(), any())).thenReturn(Optional.empty());
+        when(userBookRepository.save(any())).thenAnswer(inv -> { stamp(inv.getArgument(0), created); return inv.getArgument(0); });
+        when(reviewRepository.save(any())).thenAnswer(inv -> { stamp(inv.getArgument(0), created); return inv.getArgument(0); });
+        var newBook = new UserBookCreateRequest.NewBook("  데미안 ", "헤르만 헤세", isbn, Category.소설);
+        return service.create(1L, new UserBookCreateRequest(null, newBook, null, 4, "열 글자 넘는 감상문입니다."));
+    }
+
+    @Test
+    void 새_도서_ISBN_없으면_항상_새로_만든다() {
+        when(bookRepository.save(any())).thenAnswer(inv -> { Book b = inv.getArgument(0); b.setId(4L); return b; });
+
+        UserBookResponse res = createNew(null);
+
+        assertThat(res.bookId()).isEqualTo(4L);
+        assertThat(res.title()).isEqualTo("데미안");
+        verify(bookRepository, never()).insertIfIsbnAbsent(any(), any(), any(), any());
+    }
+
+    @Test
+    void 새_도서_ISBN_있으면_정규화해서_있으면_그_책을_쓴다() {
+        Book existing = new Book(7L, "9788937460449", "데미안(기존)", "헤세", Category.소설, created);
+        when(bookRepository.findByIsbn("9788937460449")).thenReturn(Optional.of(existing));
+
+        UserBookResponse res = createNew("978-89-374-6044-9");
+
+        verify(bookRepository).insertIfIsbnAbsent("9788937460449", "데미안", "헤르만 헤세", "소설");
+        assertThat(res.bookId()).isEqualTo(7L);
+        assertThat(res.title()).isEqualTo("데미안(기존)");
+        verify(bookRepository, never()).save(any());
+    }
+
+    @Test
+    void 새_도서_ISBN_형식이_틀리면_400() {
+        assertThatThrownBy(() -> createNew("1234"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         verify(userBookRepository, never()).save(any());
     }
 }

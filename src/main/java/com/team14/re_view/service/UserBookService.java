@@ -37,8 +37,10 @@ public class UserBookService {
     @Transactional
     public UserBookResponse create(Long memberId, UserBookCreateRequest request) {
         Member member = memberRepository.findById(memberId).orElseThrow();
-        Book book = bookRepository.findById(request.bookId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "도서를 찾을 수 없습니다."));
+        Book book = request.bookId() != null
+                ? bookRepository.findById(request.bookId())
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "도서를 찾을 수 없습니다."))
+                : findOrCreateBook(request.newBook());
         // 동시 요청은 UNIQUE (member_id, book_id) 위반으로 막힘 (지금은 500, 전역 예외 처리 때 409)
         if (userBookRepository.findByMember_IdAndBook_Id(memberId, book.getId()).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 서재에 있는 책입니다.");
@@ -101,6 +103,21 @@ public class UserBookService {
     @Transactional
     public void delete(Long memberId, Long userBookId) {
         userBookRepository.delete(getOwnedUserBook(memberId, userBookId));
+    }
+
+    // 9.6.2 새 도서: ISBN이 있으면 같은 ISBN 책을 재사용(입력한 제목·저자는 버림), 없으면 항상 새로 만듦
+    private Book findOrCreateBook(UserBookCreateRequest.NewBook newBook) {
+        String title = newBook.title().strip();
+        String author = newBook.author().strip();
+        if (newBook.isbn() == null || newBook.isbn().isBlank()) {
+            return bookRepository.save(new Book(null, null, title, author, newBook.category(), null));
+        }
+        String isbn = Book.normalizeIsbn(newBook.isbn());
+        if (isbn == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ISBN 형식이 올바르지 않습니다.");
+        }
+        bookRepository.insertIfIsbnAbsent(isbn, title, author, newBook.category().name());
+        return bookRepository.findByIsbn(isbn).orElseThrow();
     }
 
     // 서재 항목 권한 확인 (내 서재·캘린더 공용): 없으면 404, 다른 회원의 서재면 403
