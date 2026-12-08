@@ -334,8 +334,8 @@ Refresh Token은 DB에 저장하지 않습니다(`REFRESH_TOKEN` 테이블 없�
 | 필드 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `bookId` | number | 조건부 | 검색 결과에서 고른 기존 도서 |
-| `newBook.title`, `newBook.author`, `newBook.category` | string | 조건부 | `newBook`을 보낼 때 모두 필수. 규칙은 1.3 |
-| `newBook.isbn` | string | X | 같은 ISBN의 `BOOKS`이 이미 있으면 새로 만들지 않고 그 책을 씀 (입력한 제목·저자는 버림) |
+| `newBook.title`, `newBook.author`, `newBook.category` | string | 조건부 | `newBook`을 보낼 때 모두 필수. 규칙은 1.3. 제목·저자는 앞뒤 공백을 지워 저장 |
+| `newBook.isbn` | string | X | `null`·빈 문자열이면 ISBN 없이 새 도서를 만듦. 있으면 1.3 규칙으로 검사(틀리면 400)하고, 같은 ISBN의 `BOOKS`이 이미 있으면 새로 만들지 않고 그 책을 씀 (입력한 제목·저자·카테고리는 버림) |
 | `rating` | number | O | 정수 1\~5 |
 | `content` | string | O | 공백 제외 10\~1,000자 |
 | `readingStatus` | ReadingStatus | X | 기본값 `COMPLETED` (기존 규칙 "리뷰가 있으면 `COMPLETED`" 유지. 리뷰가 항상 있으므로 지금 등록 폼을 그대로 보내면 완독한 책으로 꽂힘) |
@@ -807,8 +807,8 @@ PK에는 인덱스가 자동으로 생깁니다. 그 밖에 MVP에 필요한 것
 2. 1.3 규칙으로 `rating`, `content`와 (새 도서면) `newBook`을 검사합니다. 실패하면 400.
 3. `BOOKS`을 정합니다.
    - **기존 도서 선택** (`bookId`): 조회해서 없으면 404 `BOOK_NOT_FOUND`.
-   - **새 도서 + ISBN 있음**: ISBN을 정규화한 뒤 `INSERT ... ON CONFLICT (isbn) DO NOTHING RETURNING book_id`를 실행합니다. 아무것도 돌아오지 않으면 이미 있는 책이므로 `SELECT`로 그 `book_id`를 씁니다. 같은 ISBN을 두 회원이 동시에 등록해도 `BOOKS`은 하나만 생깁니다.
-   - **새 도서 + ISBN 없음**: 항상 새 `BOOKS`을 만듭니다. 제목·저자가 같은 책이 있어도 막지 않습니다. 검색 결과에서 고르지 않은 건 회원의 선택입니다.
+   - **새 도서 + ISBN 있음**: ISBN을 정규화한 뒤 `INSERT ... ON CONFLICT (isbn) DO NOTHING`을 실행하고, `SELECT`로 그 ISBN의 책을 가져옵니다. 이미 있던 책이면 INSERT는 아무것도 하지 않습니다. 같은 ISBN을 두 회원이 동시에 등록해도 `BOOKS`은 하나만 생깁니다.
+   - **새 도서 + ISBN 없음** (`null` 또는 빈 문자열): 항상 새 `BOOKS`을 만듭니다. 제목·저자가 같은 책이 있어도 막지 않습니다. 검색 결과에서 고르지 않은 건 회원의 선택입니다.
 4. 이 회원의 서재에 같은 `book_id`가 있으면 409 `DUPLICATE_USER_BOOK`입니다. 동시 요청은 `UNIQUE (member_id, book_id)` 위반으로도 409가 됩니다.
 5. `USER_BOOK`을 만듭니다. 독서 상태와 날짜는 6.1, 6.4 규칙을 따릅니다.
 6. `BOOK_REVIEW`를 만듭니다.
