@@ -4,14 +4,14 @@ import com.team14.re_view.domain.*;
 import com.team14.re_view.dto.CalendarCreateRequest;
 import com.team14.re_view.dto.CalendarResponse;
 import com.team14.re_view.dto.CalendarUpdateRequest;
+import com.team14.re_view.exception.BusinessException;
+import com.team14.re_view.exception.ErrorCode;
 import com.team14.re_view.repository.BookCalendarRepository;
 import com.team14.re_view.repository.BookRepository;
 import com.team14.re_view.repository.BookReviewRepository;
 import com.team14.re_view.repository.MemberRepository;
 import com.team14.re_view.repository.UserBookRepository;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.Optional;
@@ -75,8 +75,8 @@ class BookCalendarServiceTest {
         userBook(2L, ReadingStatus.READING);
 
         assertThatThrownBy(() -> service.create(1L, 10L, new CalendarCreateRequest(LocalDate.now(), 1, null, null)))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
         verify(calendarRepository, never()).save(any());
     }
 
@@ -85,8 +85,8 @@ class BookCalendarServiceTest {
         when(calendarRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.findById(1L, 99L))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CALENDAR_NOT_FOUND));
     }
 
     @Test

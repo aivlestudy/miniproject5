@@ -9,23 +9,24 @@ import com.team14.re_view.dto.PublicUserBookResponse;
 import com.team14.re_view.dto.UserBookCreateRequest;
 import com.team14.re_view.dto.UserBookResponse;
 import com.team14.re_view.dto.UserBookUpdateRequest;
+import com.team14.re_view.exception.BookNotFoundException;
+import com.team14.re_view.exception.BusinessException;
+import com.team14.re_view.exception.ErrorCode;
 import com.team14.re_view.repository.BookCalendarRepository;
 import com.team14.re_view.repository.BookRepository;
 import com.team14.re_view.repository.BookReviewRepository;
 import com.team14.re_view.repository.MemberRepository;
 import com.team14.re_view.repository.UserBookRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.List;
 
-// shortcut: 에러는 임시로 ResponseStatusException(상태 코드만 맞춤), 전역 예외 처리(BusinessException)가 머지되면 교체
 @Service
 @RequiredArgsConstructor
 public class UserBookService {
@@ -39,21 +40,27 @@ public class UserBookService {
     // 6.1 책 꽂기 (9.6.2)
     @Transactional
     public UserBookResponse create(Long memberId, UserBookCreateRequest request) {
-        Member member = memberRepository.findById(memberId).orElseThrow();
+        // 토큰은 유효하지만 회원이 없으면 4.4와 같이 401
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         Book book = request.bookId() != null
                 ? bookRepository.findById(request.bookId())
-                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "도서를 찾을 수 없습니다."))
+                        .orElseThrow(BookNotFoundException::new)
                 : findOrCreateBook(request.newBook());
-        // 동시 요청은 UNIQUE (member_id, book_id) 위반으로 막힘 (지금은 500, 전역 예외 처리 때 409)
         if (userBookRepository.findByMember_IdAndBook_Id(memberId, book.getId()).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 서재에 있는 책입니다.");
+            throw new BusinessException(ErrorCode.DUPLICATE_USER_BOOK);
         }
 
         UserBook userBook = new UserBook();
         userBook.setMember(member);
         userBook.setBook(book);
         changeStatus(userBook, request.readingStatus() != null ? request.readingStatus() : ReadingStatus.COMPLETED);
-        userBookRepository.save(userBook);
+        try {
+            userBookRepository.save(userBook);
+        } catch (DataIntegrityViolationException ex) {
+            // 동시 요청이 위 검사를 함께 통과한 경우 UNIQUE (member_id, book_id)가 막아준다 (IDENTITY라 save에서 바로 INSERT)
+            throw new BusinessException(ErrorCode.DUPLICATE_USER_BOOK);
+        }
 
         BookReview review = new BookReview();
         review.setUserBook(userBook);
@@ -101,7 +108,7 @@ public class UserBookService {
         }
         if (request.readingStatus() != null) {
             if (request.readingStatus() == ReadingStatus.WANT_TO_READ && bookCalendarRepository.existsByUserBook_Id(userBookId)) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "독서 기록이 있는 책은 읽고 싶은 책으로 되돌릴 수 없습니다.");
+                throw new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION);
             }
             changeStatus(userBook, request.readingStatus());
         }
@@ -125,7 +132,7 @@ public class UserBookService {
         }
         String isbn = Book.normalizeIsbn(newBook.isbn());
         if (isbn == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ISBN 형식이 올바르지 않습니다.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "ISBN 형식이 올바르지 않습니다.");
         }
         bookRepository.insertIfIsbnAbsent(isbn, title, author, newBook.category().name());
         return bookRepository.findByIsbn(isbn).orElseThrow();
@@ -134,9 +141,9 @@ public class UserBookService {
     // 서재 항목 권한 확인 (내 서재·캘린더 공용): 없으면 404, 다른 회원의 서재면 403
     public UserBook getOwnedUserBook(Long memberId, Long userBookId) {
         UserBook userBook = userBookRepository.findById(userBookId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "서재에 없는 책입니다."));
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_BOOK_NOT_FOUND));
         if (!userBook.getMember().getId().equals(memberId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "다른 회원의 서재에는 접근할 수 없습니다.");
+            throw new BusinessException(ErrorCode.FORBIDDEN, "다른 회원의 서재에는 접근할 수 없습니다.");
         }
         return userBook;
     }

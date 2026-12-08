@@ -9,8 +9,8 @@ import jakarta.validation.constraints.Pattern;
 public record UserBookUpdateRequest(
         ReadingStatus readingStatus,
 
-        @Min(1)
-        @Max(5)
+        @Min(value = 1, message = "별점은 1~5점입니다.")
+        @Max(value = 5, message = "별점은 1~5점입니다.")
         Integer rating,
 
         @Pattern(regexp = CONTENT_RULE, message = "내용은 공백 제외 10~1000자로 입력하세요.")

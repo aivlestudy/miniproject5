@@ -4,19 +4,21 @@ import com.team14.re_view.domain.*;
 import com.team14.re_view.dto.UserBookCreateRequest;
 import com.team14.re_view.dto.UserBookResponse;
 import com.team14.re_view.dto.UserBookUpdateRequest;
+import com.team14.re_view.exception.BookNotFoundException;
+import com.team14.re_view.exception.BusinessException;
+import com.team14.re_view.exception.ErrorCode;
 import com.team14.re_view.repository.BookCalendarRepository;
 import com.team14.re_view.repository.BookRepository;
 import com.team14.re_view.repository.BookReviewRepository;
 import com.team14.re_view.repository.MemberRepository;
 import com.team14.re_view.repository.UserBookRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.Instant;
@@ -108,8 +110,8 @@ class UserBookServiceTest {
         when(calendarRepository.existsByUserBook_Id(10L)).thenReturn(true);
 
         assertThatThrownBy(() -> patchStatus(ReadingStatus.WANT_TO_READ))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_STATUS_TRANSITION));
         assertThat(userBook.getReadingStatus()).isEqualTo(ReadingStatus.READING);
     }
 
@@ -144,11 +146,11 @@ class UserBookServiceTest {
         when(userBookRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.findById(2L, 10L))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
         assertThatThrownBy(() -> service.delete(1L, 99L))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.USER_BOOK_NOT_FOUND));
         verify(userBookRepository, never()).delete(any());
     }
 
@@ -182,9 +184,33 @@ class UserBookServiceTest {
         when(userBookRepository.findByMember_IdAndBook_Id(1L, 15L)).thenReturn(Optional.of(new UserBook()));
 
         assertThatThrownBy(() -> service.create(1L, new UserBookCreateRequest(15L, null, null, 4, "열 글자 넘는 감상문입니다.")))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DUPLICATE_USER_BOOK));
         verify(userBookRepository, never()).save(any());
+    }
+
+    @Test
+    void 동시에_같은_책을_꽂아_UNIQUE_위반이면_409() {
+        Book book = new Book();
+        book.setId(15L);
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(new Member()));
+        when(bookRepository.findById(15L)).thenReturn(Optional.of(book));
+        when(userBookRepository.findByMember_IdAndBook_Id(1L, 15L)).thenReturn(Optional.empty());
+        when(userBookRepository.save(any())).thenThrow(new DataIntegrityViolationException("uk"));
+
+        assertThatThrownBy(() -> service.create(1L, new UserBookCreateRequest(15L, null, null, 4, "열 글자 넘는 감상문입니다.")))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DUPLICATE_USER_BOOK));
+    }
+
+    @Test
+    void 없는_도서를_꽂으면_BookNotFoundException() {
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(new Member()));
+        when(bookRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.create(1L, new UserBookCreateRequest(99L, null, null, 4, "열 글자 넘는 감상문입니다.")))
+                .isInstanceOfSatisfying(BookNotFoundException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BOOK_NOT_FOUND));
     }
 
     UserBookResponse createNew(String isbn) {
@@ -223,8 +249,8 @@ class UserBookServiceTest {
     @Test
     void 새_도서_ISBN_형식이_틀리면_400() {
         assertThatThrownBy(() -> createNew("1234"))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
         verify(userBookRepository, never()).save(any());
     }
 

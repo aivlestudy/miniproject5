@@ -45,8 +45,8 @@ public class UserBookController {
 
     // 4.8 공개 서재(홈). "/public"은 "/{userBookId}"보다 먼저 매칭됨
     @GetMapping("/public")
-    public PublicUserBookResponse getPublic(@RequestParam(defaultValue = "0") @Min(0) int page,
-                                            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+    public PublicUserBookResponse getPublic(@RequestParam(defaultValue = "0") @Min(value = 0, message = "page는 0 이상이어야 합니다.") int page,
+                                            @RequestParam(defaultValue = "20") @Min(value = 1, message = "size는 1~100 사이여야 합니다.") @Max(value = 100, message = "size는 1~100 사이여야 합니다.") int size) {
         return userBookService.findPublic(page, size);
     }
 

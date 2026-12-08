@@ -37,4 +37,12 @@ class UserBookCreateRequestTest {
         assertThat(valid(null, book(null))).isFalse();
         assertThat(valid(null, new UserBookCreateRequest.NewBook("데미안", "헤세", null, null))).isFalse();
     }
+
+    @Test
+    void 검증_실패_메시지는_화면에_보여_줄_한글() {
+        var violations = validator.validate(new UserBookCreateRequest(15L, null, null, 6, null));
+
+        assertThat(violations).extracting(v -> v.getPropertyPath().toString() + ": " + v.getMessage())
+                .containsExactlyInAnyOrder("rating: 별점은 1~5점입니다.", "content: 내용은 필수입니다.");
+    }
 }
