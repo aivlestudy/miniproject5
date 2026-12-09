@@ -481,13 +481,15 @@ Refresh Token은 DB에 저장하지 않습니다(`REFRESH_TOKEN` 테이블 없�
 // 200 OK — 수정된 UserBook 전체
 ```
 
-독서 상태를 바꿀 때 서버가 날짜를 맞춥니다.
+독서 상태를 바꿀 때 서버가 날짜를 맞춥니다. `startedAt`, `completedAt`을 보내면 그 날짜가 먼저이고, 상태 없이 날짜만 보내면 지금 상태에서 날짜만 바꿉니다.
 
 | 바꿀 상태 | `startedAt` | `completedAt` |
 | --- | --- | --- |
-| `WANT_TO_READ` | `null` | `null` |
-| `READING` | 없으면 오늘. `COMPLETED`에서 바꾸면(재독) 오늘로 새로 잡음 | `null` (재독 허용) |
-| `COMPLETED` | 없으면 `completedAt`과 같은 날 | 없으면 오늘 |
+| `WANT_TO_READ` | `null` (보내면 400) | `null` (보내면 400) |
+| `READING` | 보낸 날. 없으면 오늘. `COMPLETED`에서 바꾸면(재독) 오늘로 새로 잡음 | `null` (보내면 400, 재독 허용) |
+| `COMPLETED` | 보낸 날. 없거나 `completedAt`보다 늦으면 `completedAt`과 같은 날 | 보낸 날. 없으면 지금 값, 그것도 없으면 오늘 |
+
+날짜는 오늘까지만 받고(미래면 400), 결과가 `completedAt` < `startedAt`이면 400입니다. 6.1 책 꽂기도 같은 규칙입니다.
 
 에러: 400 `INVALID_INPUT` (`completedAt`이 `startedAt`보다 앞섬, 미래 날짜, 도서 정보 필드 포함, 잘못된 PNG), 403 `FORBIDDEN`, 404 `USER_BOOK_NOT_FOUND`, 413 `COVER_TOO_LARGE`, 422 `INVALID_STATUS_TRANSITION`, 502 `COVER_UPLOAD_FAILED`, 503 `COVER_STORAGE_NOT_CONFIGURED`
 

@@ -5,6 +5,8 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class UserBookCreateRequestTest {
@@ -44,5 +46,17 @@ class UserBookCreateRequestTest {
 
         assertThat(violations).extracting(v -> v.getPropertyPath().toString() + ": " + v.getMessage())
                 .containsExactlyInAnyOrder("rating: 별점은 1~5점입니다.", "content: 내용은 필수입니다.");
+    }
+
+    @Test
+    void 날짜는_오늘까지만_미래면_400() {
+        LocalDate today = LocalDate.now();
+        assertThat(validator.validate(new UserBookCreateRequest(15L, null, null, 4, content, today.minusDays(3), today))).isEmpty();
+        assertThat(validator.validate(new UserBookCreateRequest(15L, null, null, 4, content, null, today.plusDays(1))))
+                .extracting(v -> v.getPropertyPath().toString() + ": " + v.getMessage())
+                .containsExactly("completedAt: 완독한 날은 오늘 이후일 수 없습니다.");
+        assertThat(validator.validate(new UserBookUpdateRequest(null, null, null, null, today.plusDays(1), null)))
+                .extracting(v -> v.getPropertyPath().toString() + ": " + v.getMessage())
+                .containsExactly("startedAt: 읽기 시작한 날은 오늘 이후일 수 없습니다.");
     }
 }
