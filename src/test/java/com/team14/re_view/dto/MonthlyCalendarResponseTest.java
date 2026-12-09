@@ -12,7 +12,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class MonthlyCalendarResponseTest {
-    static final LocalDate TODAY = LocalDate.of(2026, 12, 12);
 
     UserBook userBook(Long id, String title) {
         Book book = new Book();
@@ -43,7 +42,7 @@ class MonthlyCalendarResponseTest {
                 record(demian, 4, 8, 10, "https://img/3.png"),
                 record(demian, 10, 20, 0, null));
 
-        MonthlyCalendarResponse res = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), records, List.of(), TODAY);
+        MonthlyCalendarResponse res = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), records, List.of());
 
         assertThat(res.summary()).isEqualTo(new MonthlyCalendarResponse.Summary(2, 70, 75));
         assertThat(res.days()).hasSize(2);
@@ -70,7 +69,7 @@ class MonthlyCalendarResponseTest {
                 record(demian, 4, 10, 10, null),
                 record(cleanCode, 4, 10, 10, null));
 
-        MonthlyCalendarResponse.Day dec4 = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), records, List.of(), TODAY).days().get(0);
+        MonthlyCalendarResponse.Day dec4 = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), records, List.of()).days().get(0);
 
         assertThat(dec4.thumbnailUrl()).isEqualTo("https://img/cover-102.png");
         assertThat(dec4.books().get(1).coverImageUrl()).isEqualTo("https://img/cover-102.png");
@@ -78,62 +77,29 @@ class MonthlyCalendarResponseTest {
 
     @Test
     void 기록이_없는_달은_빈_목록과_0() {
-        MonthlyCalendarResponse res = MonthlyCalendarResponse.of(YearMonth.of(2026, 11), List.of(), List.of(), TODAY);
+        MonthlyCalendarResponse res = MonthlyCalendarResponse.of(YearMonth.of(2026, 11), List.of(), List.of());
 
         assertThat(res.days()).isEmpty();
+        assertThat(res.periods()).isEmpty();
         assertThat(res.summary()).isEqualTo(new MonthlyCalendarResponse.Summary(0, 0, 0));
     }
 
     @Test
-    void 읽은_기간의_매일에_표시하고_읽은_날_수에는_넣지_않는다() {
+    void 읽은_기간은_날짜_칸과_별도로_시작일_완독일을_그대로_내려준다() {
         UserBook demian = userBook(101L, "데미안");      // 11/20 시작, 12/4 완독
         demian.setStartedAt(LocalDate.of(2026, 11, 20));
         demian.setCompletedAt(LocalDate.of(2026, 12, 4));
-        UserBook cleanCode = userBook(102L, "클린 코드"); // 12/10 시작, 읽는 중 (오늘 12/12)
+        UserBook cleanCode = userBook(102L, "클린 코드"); // 12/10 시작, 읽는 중
         cleanCode.setStartedAt(LocalDate.of(2026, 12, 10));
         List<BookCalendar> records = List.of(record(demian, 4, 30, 40, null));
 
-        MonthlyCalendarResponse res = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), records,
-                List.of(demian, cleanCode), TODAY);
+        MonthlyCalendarResponse res = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), records, List.of(demian, cleanCode));
 
-        assertThat(res.summary()).isEqualTo(new MonthlyCalendarResponse.Summary(1, 30, 40)); // 기록 있는 날만
-        // 데미안 12/1~12/4 (11월분은 잘림), 클린 코드 12/10~오늘(12/12). 미래 날짜는 없음
-        assertThat(res.days()).extracting(MonthlyCalendarResponse.Day::date).containsExactly(
-                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 3),
-                LocalDate.of(2026, 12, 4), LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 11),
-                LocalDate.of(2026, 12, 12));
-
-        var demianRef = new MonthlyCalendarResponse.BookRef(101L, "데미안", null);
-        var cleanCodeRef = new MonthlyCalendarResponse.BookRef(102L, "클린 코드", null);
-
-        MonthlyCalendarResponse.Day dec1 = res.days().get(0);  // 기록 없이 읽는 중 표시만 있는 날
-        assertThat(dec1.recordCount()).isZero();
-        assertThat(dec1.books()).isEmpty();
-        assertThat(dec1.thumbnailUrl()).isNull();
-        assertThat(dec1.startedBooks()).isEmpty();             // 시작일은 11월
-        assertThat(dec1.readingBooks()).containsExactly(demianRef);
-
-        MonthlyCalendarResponse.Day dec4 = res.days().get(3);
-        assertThat(dec4.recordCount()).isEqualTo(1);
-        assertThat(dec4.readingBooks()).containsExactly(demianRef);   // 완독일도 읽은 기간에 포함
-        assertThat(dec4.completedBooks()).containsExactly(demianRef);
-
-        MonthlyCalendarResponse.Day dec10 = res.days().get(4);
-        assertThat(dec10.startedBooks()).containsExactly(cleanCodeRef);
-        assertThat(dec10.readingBooks()).containsExactly(cleanCodeRef);
-        assertThat(dec10.completedBooks()).isEmpty();
-    }
-
-    @Test
-    void 읽고_싶은_책과_기간이_이_달_밖인_책은_표시하지_않는다() {
-        UserBook wantToRead = userBook(101L, "데미안");   // 시작일 없음
-        UserBook lastMonth = userBook(102L, "클린 코드"); // 11월에 시작해서 11월에 완독
-        lastMonth.setStartedAt(LocalDate.of(2026, 11, 1));
-        lastMonth.setCompletedAt(LocalDate.of(2026, 11, 30));
-
-        MonthlyCalendarResponse res = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), List.of(),
-                List.of(wantToRead, lastMonth), TODAY);
-
-        assertThat(res.days()).isEmpty();
+        assertThat(res.periods()).containsExactly(
+                new MonthlyCalendarResponse.Period(101L, "데미안", null, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 12, 4)),
+                new MonthlyCalendarResponse.Period(102L, "클린 코드", null, LocalDate.of(2026, 12, 10), null));
+        // 날짜 칸·합계는 기록만으로 계산 (기간 때문에 칸이 늘지 않음)
+        assertThat(res.days()).extracting(MonthlyCalendarResponse.Day::date).containsExactly(LocalDate.of(2026, 12, 4));
+        assertThat(res.summary()).isEqualTo(new MonthlyCalendarResponse.Summary(1, 30, 40));
     }
 }

@@ -29,10 +29,10 @@ public interface UserBookRepository extends JpaRepository<UserBook, Long> {
             + " from UserBook ub where ub.member.id = :memberId")
     ReadingSummaryResponse countByReadingStatus(Long memberId);
 
-    // 7.3 월별 캘린더의 읽은 기간 표시: 시작~완독(읽는 중이면 완독일 없음) 기간이 from~to와 겹치는 회원의 서재 항목
+    // 7.3 월별 캘린더 periods: 시작~완독(읽는 중이면 완독일 없음) 기간이 from~to와 겹치는 회원의 서재 항목, 시작일 순
     // 읽고 싶은 책은 시작일이 없어 빠짐. 제목을 쓰므로 책까지 한 번에 가져옴
     @EntityGraph(attributePaths = "book")
     @Query("select ub from UserBook ub where ub.member.id = :memberId and ub.startedAt <= :to"
-            + " and (ub.completedAt is null or ub.completedAt >= :from) order by ub.id")
+            + " and (ub.completedAt is null or ub.completedAt >= :from) order by ub.startedAt, ub.id")
     List<UserBook> findReadingPeriodOverlapping(Long memberId, LocalDate from, LocalDate to);
 }

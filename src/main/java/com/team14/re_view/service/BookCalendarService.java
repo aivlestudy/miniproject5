@@ -66,7 +66,7 @@ public class BookCalendarService {
         LocalDate to = yearMonth.atEndOfMonth();
         return MonthlyCalendarResponse.of(yearMonth,
                 bookCalendarRepository.findAllByMemberAndDateRange(memberId, from, to),
-                userBookRepository.findReadingPeriodOverlapping(memberId, from, to), LocalDate.now());
+                userBookRepository.findReadingPeriodOverlapping(memberId, from, to));
     }
 
     // 7.4 하루 기록
