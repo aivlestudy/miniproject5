@@ -59,7 +59,8 @@ public class UserBookService {
         UserBook userBook = new UserBook();
         userBook.setMember(member);
         userBook.setBook(book);
-        changeStatus(userBook, request.readingStatus() != null ? request.readingStatus() : ReadingStatus.COMPLETED);
+        applyStatusAndDates(userBook, request.readingStatus() != null ? request.readingStatus() : ReadingStatus.COMPLETED,
+                request.startedAt(), request.completedAt());
         try {
             userBookRepository.save(userBook);
         } catch (DataIntegrityViolationException ex) {
@@ -111,11 +112,11 @@ public class UserBookService {
         if (request.content() != null) {
             review.setContent(request.content());
         }
-        if (request.readingStatus() != null) {
-            if (request.readingStatus() == ReadingStatus.WANT_TO_READ && bookCalendarRepository.existsByUserBook_Id(userBookId)) {
-                throw new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION);
-            }
-            changeStatus(userBook, request.readingStatus());
+        if (request.readingStatus() == ReadingStatus.WANT_TO_READ && bookCalendarRepository.existsByUserBook_Id(userBookId)) {
+            throw new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION);
+        }
+        if (request.readingStatus() != null || request.startedAt() != null || request.completedAt() != null) {
+            applyStatusAndDates(userBook, request.readingStatus(), request.startedAt(), request.completedAt());
         }
         // 6.6 표지 저장: 내 서재의 PNG를 업로드하고 user_book에 공개 URL과 COMPLETED 상태를 반영한다.
         // shortcut: 업로드(최대 25초)가 행 잠금·DB 연결(풀 3개)을 쥔 채 실행됨, 동시 업로드가 잦아지면 업로드를 트랜잭션 밖으로 빼고 URL만 짧은 트랜잭션으로 저장
@@ -177,25 +178,52 @@ public class UserBookService {
         return bookReviewRepository.findByUserBook_Id(userBookId).orElseThrow();
     }
 
-    // 명세 6.4 날짜 규칙
-    private void changeStatus(UserBook userBook, ReadingStatus status) {
+    // 명세 6.1·6.4 독서 상태와 날짜
+    // - status: 바꿀 상태 (null이면 지금 상태 그대로 두고 보낸 날짜만 바꿈)
+    // - startedAt, completedAt: 보낸 날짜 (null이면 날짜 규칙대로). 미래 날짜는 DTO의 @PastOrPresent가 막음
+    private void applyStatusAndDates(UserBook userBook, ReadingStatus status, LocalDate startedAt, LocalDate completedAt) {
+        ReadingStatus target = status != null ? status : userBook.getReadingStatus();
+        if (target == ReadingStatus.WANT_TO_READ && (startedAt != null || completedAt != null)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "읽고 싶은 책에는 읽은 날짜를 넣을 수 없습니다.");
+        }
+        if (target == ReadingStatus.READING && completedAt != null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "완독한 책에만 완독한 날을 넣을 수 있습니다.");
+        }
+        changeStatus(userBook, target, status != null, startedAt, completedAt);
+        if (userBook.getStartedAt() != null && userBook.getCompletedAt() != null
+                && userBook.getCompletedAt().isBefore(userBook.getStartedAt())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "완독한 날은 읽기 시작한 날보다 빠를 수 없습니다.");
+        }
+    }
+
+    // 명세 6.4 날짜 규칙 (보낸 날짜가 있으면 그 날짜가 먼저)
+    // - statusSent: 상태를 보냈는지 (재독 판단용. 상태 없이 날짜만 고칠 때는 재독이 아님)
+    private void changeStatus(UserBook userBook, ReadingStatus status, boolean statusSent, LocalDate startedAt, LocalDate completedAt) {
         LocalDate today = LocalDate.now();
-        boolean reread = userBook.getReadingStatus() == ReadingStatus.COMPLETED && status == ReadingStatus.READING;
+        boolean reread = statusSent && userBook.getReadingStatus() == ReadingStatus.COMPLETED && status == ReadingStatus.READING;
         userBook.setReadingStatus(status);
         if (status == ReadingStatus.WANT_TO_READ) {
             userBook.setStartedAt(null);
             userBook.setCompletedAt(null);
         } else if (status == ReadingStatus.READING) {
             // 재독(완독 → 읽는 중)은 새로 시작: 7.3 캘린더의 읽은 기간이 처음 시작일부터 이어지지 않게
-            if (reread || userBook.getStartedAt() == null) {
+            if (startedAt != null) {
+                userBook.setStartedAt(startedAt);
+            } else if (reread || userBook.getStartedAt() == null) {
                 userBook.setStartedAt(today);
             }
             userBook.setCompletedAt(null);
         } else {
-            if (userBook.getCompletedAt() == null) {
+            if (completedAt != null) {
+                userBook.setCompletedAt(completedAt);
+            } else if (userBook.getCompletedAt() == null) {
                 userBook.setCompletedAt(today);
             }
-            if (userBook.getStartedAt() == null) {
+            // 시작일: 보냈으면 그 날, 없거나 완독일보다 늦으면 완독일과 같은 날
+            // (예: 오늘 읽는 중으로 꽂은 책을 지난주에 다 읽었다고 고치면 시작일도 지난주로)
+            if (startedAt != null) {
+                userBook.setStartedAt(startedAt);
+            } else if (userBook.getStartedAt() == null || userBook.getStartedAt().isAfter(userBook.getCompletedAt())) {
                 userBook.setStartedAt(userBook.getCompletedAt());
             }
         }

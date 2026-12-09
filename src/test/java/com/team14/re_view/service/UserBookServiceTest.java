@@ -113,6 +113,90 @@ class UserBookServiceTest {
         assertThat(patchStatus(ReadingStatus.READING).startedAt()).isEqualTo(started);
     }
 
+    // 날짜를 함께 보내는 PATCH
+    UserBookResponse patch(ReadingStatus status, LocalDate startedAt, LocalDate completedAt) {
+        return service.update(1L, 10L, new UserBookUpdateRequest(status, null, null, null, startedAt, completedAt));
+    }
+
+    static void assertInvalid(Runnable call, String message) {
+        assertThatThrownBy(call::run)
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                    assertThat(e.getMessage()).isEqualTo(message);
+                });
+    }
+
+    @Test
+    void 완독할_때_완독일을_보내면_그_날짜로_시작일은_그대로() {
+        stored(ReadingStatus.READING, LocalDate.of(2026, 11, 1), null);
+
+        UserBookResponse res = patch(ReadingStatus.COMPLETED, null, LocalDate.of(2026, 11, 20));
+
+        assertThat(res.startedAt()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(res.completedAt()).isEqualTo(LocalDate.of(2026, 11, 20));
+    }
+
+    @Test
+    void 오늘_시작한_책을_지난날_완독으로_고치면_시작일도_완독일로_맞춘다() {
+        stored(ReadingStatus.READING, today, null);
+
+        UserBookResponse res = patch(ReadingStatus.COMPLETED, null, today.minusDays(7));
+
+        assertThat(res.startedAt()).isEqualTo(today.minusDays(7));
+        assertThat(res.completedAt()).isEqualTo(today.minusDays(7));
+    }
+
+    @Test
+    void 시작일과_완독일을_함께_보내면_둘_다_그_날짜로() {
+        stored(ReadingStatus.WANT_TO_READ, null, null);
+
+        UserBookResponse res = patch(ReadingStatus.COMPLETED, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 20));
+
+        assertThat(res.startedAt()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(res.completedAt()).isEqualTo(LocalDate.of(2026, 11, 20));
+    }
+
+    @Test
+    void 상태_없이_날짜만_보내면_지금_상태에서_날짜만_바꾼다() {
+        stored(ReadingStatus.COMPLETED, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 20));
+
+        UserBookResponse res = patch(null, null, LocalDate.of(2026, 11, 25));
+
+        assertThat(res.readingStatus()).isEqualTo(ReadingStatus.COMPLETED);
+        assertThat(res.startedAt()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(res.completedAt()).isEqualTo(LocalDate.of(2026, 11, 25));
+    }
+
+    @Test
+    void 읽는_중인_책의_시작일만_고치면_재독으로_보지_않는다() {
+        stored(ReadingStatus.READING, LocalDate.of(2026, 11, 1), null);
+
+        UserBookResponse res = patch(null, LocalDate.of(2026, 10, 15), null);
+
+        assertThat(res.startedAt()).isEqualTo(LocalDate.of(2026, 10, 15));
+        assertThat(res.completedAt()).isNull();
+    }
+
+    @Test
+    void 완독일이_시작일보다_빠르면_400() {
+        UserBook userBook = stored(ReadingStatus.READING, LocalDate.of(2026, 11, 1), null);
+
+        assertInvalid(() -> patch(ReadingStatus.COMPLETED, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 10)),
+                "완독한 날은 읽기 시작한 날보다 빠를 수 없습니다.");
+        userBook.setReadingStatus(ReadingStatus.COMPLETED);
+        userBook.setCompletedAt(LocalDate.of(2026, 11, 20));
+        assertInvalid(() -> patch(null, LocalDate.of(2026, 11, 25), null), "완독한 날은 읽기 시작한 날보다 빠를 수 없습니다.");
+    }
+
+    @Test
+    void 상태에_맞지_않는_날짜는_400() {
+        stored(ReadingStatus.READING, LocalDate.of(2026, 11, 1), null);
+
+        assertInvalid(() -> patch(ReadingStatus.WANT_TO_READ, LocalDate.of(2026, 11, 1), null), "읽고 싶은 책에는 읽은 날짜를 넣을 수 없습니다.");
+        assertInvalid(() -> patch(ReadingStatus.READING, null, LocalDate.of(2026, 11, 20)), "완독한 책에만 완독한 날을 넣을 수 있습니다.");
+        assertInvalid(() -> patch(null, null, LocalDate.of(2026, 11, 20)), "완독한 책에만 완독한 날을 넣을 수 있습니다.");
+    }
+
     @Test
     void 독서_기록이_있는_책을_읽고_싶은_책으로_되돌리면_422() {
         UserBook userBook = stored(ReadingStatus.READING, LocalDate.of(2026, 11, 1), null);
@@ -182,6 +266,13 @@ class UserBookServiceTest {
         assertThat(want.startedAt()).isNull();
         assertThat(def.readingStatus()).isEqualTo(ReadingStatus.COMPLETED);
         assertThat(def.completedAt()).isEqualTo(today);
+
+        // 날짜를 보내면 그 날짜로 꽂음
+        when(userBookRepository.findByMember_IdAndBook_Id(1L, 15L)).thenReturn(Optional.empty());
+        UserBookResponse dated = service.create(1L, new UserBookCreateRequest(15L, null, ReadingStatus.COMPLETED, 4,
+                "지난달에 다 읽은 책이다.", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 20)));
+        assertThat(dated.startedAt()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(dated.completedAt()).isEqualTo(LocalDate.of(2026, 11, 20));
     }
 
     @Test
