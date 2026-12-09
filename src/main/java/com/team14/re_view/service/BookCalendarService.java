@@ -11,6 +11,7 @@ import com.team14.re_view.dto.MonthlyCalendarResponse;
 import com.team14.re_view.exception.BusinessException;
 import com.team14.re_view.exception.ErrorCode;
 import com.team14.re_view.repository.BookCalendarRepository;
+import com.team14.re_view.repository.UserBookRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,7 @@ import java.util.Optional;
 @Transactional(readOnly = true)
 public class BookCalendarService {
     private final BookCalendarRepository bookCalendarRepository;
+    private final UserBookRepository userBookRepository;
     private final UserBookService userBookService;
     private final SupabaseCoverStorage imageStorage;
 
@@ -58,11 +60,13 @@ public class BookCalendarService {
                 .toList();
     }
 
-    // 7.3 월별 캘린더
+    // 7.3 월별 캘린더: 독서 기록 + 서재의 읽은 기간(시작일·완독일)
     public MonthlyCalendarResponse findMonthly(Long memberId, YearMonth yearMonth) {
-        List<BookCalendar> records = bookCalendarRepository.findAllByMemberAndDateRange(
-                memberId, yearMonth.atDay(1), yearMonth.atEndOfMonth());
-        return MonthlyCalendarResponse.of(yearMonth, records);
+        LocalDate from = yearMonth.atDay(1);
+        LocalDate to = yearMonth.atEndOfMonth();
+        return MonthlyCalendarResponse.of(yearMonth,
+                bookCalendarRepository.findAllByMemberAndDateRange(memberId, from, to),
+                userBookRepository.findReadingPeriodOverlapping(memberId, from, to), LocalDate.now());
     }
 
     // 7.4 하루 기록

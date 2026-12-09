@@ -28,7 +28,7 @@ class BookCalendarServiceTest {
     UserBookService userBookService = new UserBookService(userBookRepository, mock(BookReviewRepository.class),
             mock(BookRepository.class), mock(MemberRepository.class), calendarRepository, mock(SupabaseCoverStorage.class));
     SupabaseCoverStorage storage = mock(SupabaseCoverStorage.class);
-    BookCalendarService service = new BookCalendarService(calendarRepository, userBookService, storage);
+    BookCalendarService service = new BookCalendarService(calendarRepository, userBookRepository, userBookService, storage);
 
     UserBook userBook(Long ownerId, ReadingStatus status) {
         Member member = new Member();
