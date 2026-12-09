@@ -42,7 +42,7 @@ class MonthlyCalendarResponseTest {
                 record(demian, 4, 8, 10, "https://img/3.png"),
                 record(demian, 10, 20, 0, null));
 
-        MonthlyCalendarResponse res = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), records);
+        MonthlyCalendarResponse res = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), records, List.of());
 
         assertThat(res.summary()).isEqualTo(new MonthlyCalendarResponse.Summary(2, 70, 75));
         assertThat(res.days()).hasSize(2);
@@ -69,7 +69,7 @@ class MonthlyCalendarResponseTest {
                 record(demian, 4, 10, 10, null),
                 record(cleanCode, 4, 10, 10, null));
 
-        MonthlyCalendarResponse.Day dec4 = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), records).days().get(0);
+        MonthlyCalendarResponse.Day dec4 = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), records, List.of()).days().get(0);
 
         assertThat(dec4.thumbnailUrl()).isEqualTo("https://img/cover-102.png");
         assertThat(dec4.books().get(1).coverImageUrl()).isEqualTo("https://img/cover-102.png");
@@ -77,9 +77,29 @@ class MonthlyCalendarResponseTest {
 
     @Test
     void 기록이_없는_달은_빈_목록과_0() {
-        MonthlyCalendarResponse res = MonthlyCalendarResponse.of(YearMonth.of(2026, 11), List.of());
+        MonthlyCalendarResponse res = MonthlyCalendarResponse.of(YearMonth.of(2026, 11), List.of(), List.of());
 
         assertThat(res.days()).isEmpty();
+        assertThat(res.periods()).isEmpty();
         assertThat(res.summary()).isEqualTo(new MonthlyCalendarResponse.Summary(0, 0, 0));
+    }
+
+    @Test
+    void 읽은_기간은_날짜_칸과_별도로_시작일_완독일을_그대로_내려준다() {
+        UserBook demian = userBook(101L, "데미안");      // 11/20 시작, 12/4 완독
+        demian.setStartedAt(LocalDate.of(2026, 11, 20));
+        demian.setCompletedAt(LocalDate.of(2026, 12, 4));
+        UserBook cleanCode = userBook(102L, "클린 코드"); // 12/10 시작, 읽는 중
+        cleanCode.setStartedAt(LocalDate.of(2026, 12, 10));
+        List<BookCalendar> records = List.of(record(demian, 4, 30, 40, null));
+
+        MonthlyCalendarResponse res = MonthlyCalendarResponse.of(YearMonth.of(2026, 12), records, List.of(demian, cleanCode));
+
+        assertThat(res.periods()).containsExactly(
+                new MonthlyCalendarResponse.Period(101L, "데미안", null, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 12, 4)),
+                new MonthlyCalendarResponse.Period(102L, "클린 코드", null, LocalDate.of(2026, 12, 10), null));
+        // 날짜 칸·합계는 기록만으로 계산 (기간 때문에 칸이 늘지 않음)
+        assertThat(res.days()).extracting(MonthlyCalendarResponse.Day::date).containsExactly(LocalDate.of(2026, 12, 4));
+        assertThat(res.summary()).isEqualTo(new MonthlyCalendarResponse.Summary(1, 30, 40));
     }
 }

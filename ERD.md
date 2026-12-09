@@ -486,7 +486,7 @@ Refresh Token은 DB에 저장하지 않습니다(`REFRESH_TOKEN` 테이블 없�
 | 바꿀 상태 | `startedAt` | `completedAt` |
 | --- | --- | --- |
 | `WANT_TO_READ` | `null` | `null` |
-| `READING` | 없으면 오늘 | `null` (재독 허용) |
+| `READING` | 없으면 오늘. `COMPLETED`에서 바꾸면(재독) 오늘로 새로 잡음 | `null` (재독 허용) |
 | `COMPLETED` | 없으면 `completedAt`과 같은 날 | 없으면 오늘 |
 
 에러: 400 `INVALID_INPUT` (`completedAt`이 `startedAt`보다 앞섬, 미래 날짜, 도서 정보 필드 포함, 잘못된 PNG), 403 `FORBIDDEN`, 404 `USER_BOOK_NOT_FOUND`, 413 `COVER_TOO_LARGE`, 422 `INVALID_STATUS_TRANSITION`, 502 `COVER_UPLOAD_FAILED`, 503 `COVER_STORAGE_NOT_CONFIGURED`
@@ -581,7 +581,7 @@ Spring은 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`을 �
 
 ### 7.3 월별 캘린더 — `GET /calendars/monthly?yearMonth=2026-12`
 
-내 모든 책에서 기록이 있는 날만 일자별로 묶어 돌려줍니다. 캘린더 칸 하나가 `days` 원소 하나입니다.
+내 모든 책에서 기록이 있는 날만 일자별로 묶어 돌려줍니다. 캘린더 칸 하나가 `days` 원소 하나입니다. 책을 읽은 기간은 `periods`로 따로 돌려줍니다.
 
 ```json
 // 200 OK
@@ -597,11 +597,24 @@ Spring은 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`을 �
       "books": [{ "userBookId": 101, "title": "데미안", "coverImageUrl": null }],
       "thumbnailUrl": null
     }
+  ],
+  "periods": [
+    { "userBookId": 101, "title": "데미안", "coverImageUrl": null, "startedAt": "2026-11-20", "completedAt": "2026-12-04" },
+    { "userBookId": 102, "title": "클린 코드", "coverImageUrl": null, "startedAt": "2026-12-10", "completedAt": null }
   ]
 }
 ```
 
-`books[].coverImageUrl`은 그 책의 AI 표지(`USER_BOOK.cover_image_url`)이며, 칸에 표지를 겹쳐 보여 줄 때 씁니다. `thumbnailUrl`은 그날 기록 중 만들어진 첫 AI 이미지이고, 없으면 그날 읽은 책 중 첫 AI 표지입니다. 둘 다 없으면 `null`이며 `BookCover`처럼 기본 색으로 표시합니다. 에러: 400 `INVALID_INPUT`
+`books[].coverImageUrl`은 그 책의 AI 표지(`USER_BOOK.cover_image_url`)이며, 칸에 표지를 겹쳐 보여 줄 때 씁니다. `thumbnailUrl`은 그날 기록 중 만들어진 첫 AI 이미지이고, 없으면 그날 읽은 책 중 첫 AI 표지입니다. 둘 다 없으면 `null`이며 `BookCover`처럼 기본 색으로 표시합니다.
+
+`periods`는 읽은 기간(`USER_BOOK.started_at` ~ `completed_at`)이 이 달과 겹치는 책이며, 시작일 순입니다. 프론트가 기간 막대와 시작·완독 표시를 그릴 때 씁니다.
+
+- `startedAt`, `completedAt`은 6.4 날짜 규칙과 7.1 자동 전환으로 채워진 값을 그대로 보내며, 달 경계로 자르지 않습니다 (예: 11월 시작이면 `startedAt`이 11월)
+- `completedAt`이 `null`이면 읽는 중이며, 기간 끝은 오늘로 그립니다
+- 읽고 싶은 책은 시작일이 없어 나오지 않습니다
+- 기록 행을 만들지 않으므로 `days`와 `summary`는 기록만으로 계산합니다 (기간만 있는 날은 `days`에 없음)
+
+에러: 400 `INVALID_INPUT`
 
 ### 7.4 하루 기록 — `GET /calendars/daily?date=2026-12-04`
 
@@ -902,8 +915,8 @@ PK에는 인덱스가 자동으로 생깁니다. 그 밖에 MVP에 필요한 것
 | 항목 | 결정 | 이유 |
 | --- | --- | --- |
 | 삭제 확정 | `REFRESH_TOKEN`, `BOOKS.total_pages`, `BOOKS.updated_at`, `ai_image_requested_at`·`ai_image_error`(`USER_BOOK`, `BOOK_CALENDAR`) 삭제 | MVP 범위 밖이거나 동기 생성이라 저장할 필요가 낮음 |
-| `USER_BOOK.started_at` | 유지 | 6.4 날짜 규칙, 7.1 상태 자동 전환에서 씀. 기록 없이 `READING`이 된 경우 대신할 값이 없음 |
-| `USER_BOOK.completed_at` | 유지 | 완독일·재독 규칙에 씀. 대신할 값이 없음 |
+| `USER_BOOK.started_at` | 유지 | 6.4 날짜 규칙, 7.1 상태 자동 전환, 7.3 캘린더 `periods`(읽은 기간)에서 씀. 기록 없이 `READING`이 된 경우 대신할 값이 없음 |
+| `USER_BOOK.completed_at` | 유지 | 완독일·재독 규칙, 7.3 캘린더 `periods`(읽은 기간)에 씀. 대신할 값이 없음 |
 | `BOOK_CALENDAR.reading_minutes` | 유지 | 6.3·7.3 독서 시간 통계에서 씀. 입력은 선택(기본 0) |
 | `BOOK_REVIEW.rating` | 유지, 필수 | 기존 별점 표시·`sort=rating`에서 씀. `content` 필수도 그대로 |
 | 시각 컬럼 | 모두 유지 | `BOOK_REVIEW`의 시각은 공개 리뷰의 작성·수정 시각이라 `USER_BOOK.updated_at`(독서 상태 변경에도 바뀜)으로 대신할 수 없음 |
