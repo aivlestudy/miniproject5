@@ -180,12 +180,14 @@ public class UserBookService {
     // 명세 6.4 날짜 규칙
     private void changeStatus(UserBook userBook, ReadingStatus status) {
         LocalDate today = LocalDate.now();
+        boolean reread = userBook.getReadingStatus() == ReadingStatus.COMPLETED && status == ReadingStatus.READING;
         userBook.setReadingStatus(status);
         if (status == ReadingStatus.WANT_TO_READ) {
             userBook.setStartedAt(null);
             userBook.setCompletedAt(null);
         } else if (status == ReadingStatus.READING) {
-            if (userBook.getStartedAt() == null) {
+            // 재독(완독 → 읽는 중)은 새로 시작: 7.3 캘린더의 읽은 기간이 처음 시작일부터 이어지지 않게
+            if (reread || userBook.getStartedAt() == null) {
                 userBook.setStartedAt(today);
             }
             userBook.setCompletedAt(null);

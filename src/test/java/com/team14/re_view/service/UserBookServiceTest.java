@@ -96,14 +96,21 @@ class UserBookServiceTest {
     }
 
     @Test
-    void 완독한_책을_다시_읽으면_완독일을_비운다() {
-        LocalDate started = LocalDate.of(2026, 11, 1);
-        stored(ReadingStatus.COMPLETED, started, LocalDate.of(2026, 11, 20));
+    void 완독한_책을_다시_읽으면_시작일을_오늘로_완독일을_비운다() {
+        stored(ReadingStatus.COMPLETED, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 20));
 
         UserBookResponse res = patchStatus(ReadingStatus.READING);
 
-        assertThat(res.startedAt()).isEqualTo(started);
+        assertThat(res.startedAt()).isEqualTo(today);
         assertThat(res.completedAt()).isNull();
+    }
+
+    @Test
+    void 읽는_중인_책에_읽는_중을_다시_보내면_시작일은_그대로() {
+        LocalDate started = LocalDate.of(2026, 11, 1);
+        stored(ReadingStatus.READING, started, null);
+
+        assertThat(patchStatus(ReadingStatus.READING).startedAt()).isEqualTo(started);
     }
 
     @Test
