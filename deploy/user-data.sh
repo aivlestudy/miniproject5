@@ -3,8 +3,10 @@
 # 앱(JAR·React·nginx 설정)은 CodeDeploy가 ASG의 마지막 성공 버전을 자동으로 배포함
 set -euxo pipefail
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y openjdk-17-jre-headless nginx ruby-full curl unzip
+# 첫 부팅 때 자동 보안 업데이트(unattended-upgrades)가 apt 잠금을 잡고 있으면 바로 실패하지 않고 최대 5분 대기
+APT="apt-get -o DPkg::Lock::Timeout=300"
+$APT update
+$APT install -y openjdk-17-jre-headless nginx ruby-full curl unzip
 
 # AWS CLI v2 (Ubuntu에는 기본 설치가 안 되어 있음, start.sh가 SSM을 읽을 때 씀)
 curl -fsSL -o /tmp/awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
