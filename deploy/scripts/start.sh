@@ -13,13 +13,15 @@ grep -q '^DB_URL=' /etc/re-view.env.tmp || { echo "SSM /team13/env 에서 DB_URL
 mv /etc/re-view.env.tmp /etc/re-view.env
 umask 022
 
-id re-view &>/dev/null || useradd --system --no-create-home --shell /sbin/nologin re-view
+id re-view &>/dev/null || useradd --system --no-create-home --shell /usr/sbin/nologin re-view
 install -d -o re-view -g re-view /var/log/re-view
 
 systemctl daemon-reload
 systemctl enable re-view
 systemctl restart re-view
 
+# Ubuntu nginx 기본 사이트도 default_server라 우리 설정(conf.d/re-view.conf)과 충돌함
+rm -f /etc/nginx/sites-enabled/default
 nginx -t
 systemctl enable nginx
 systemctl restart nginx

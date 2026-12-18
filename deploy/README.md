@@ -34,7 +34,7 @@ nginx가 화면 요청에는 React 파일을, `/api/v1/`과 `/actuator/health` �
 | `scripts/start.sh` | SSM `/team13/env` → `/etc/re-view.env`, Spring·nginx·CloudWatch Agent (재)시작 |
 | `scripts/validate.sh` | nginx를 거쳐 `/actuator/health`(DB 포함)와 React `index.html` 확인 |
 | `cloudwatch-agent.json` | 로그 3개(`/re-view/app`, `nginx-access`, `nginx-error`) + 메모리·디스크 지표 |
-| `user-data.sh` | Launch Template: Java 17, nginx, CloudWatch Agent, CodeDeploy Agent 설치 |
+| `user-data.sh` | Launch Template(Ubuntu 24.04): Java 17, nginx, AWS CLI, CloudWatch Agent, CodeDeploy Agent 설치 |
 
 ## 설정 순서
 
@@ -79,7 +79,7 @@ nginx가 화면 요청에는 React 파일을, `/api/v1/`과 `/actuator/health` �
 - 대상 그룹: HTTP 80, 헬스체크 **`/actuator/health/liveness`** 200, 간격 15초, 정상 2회·비정상 3회, deregistration delay 30초
   - liveness는 DB를 보지 않습니다. Supabase 장애 때 ASG가 멀쩡한 서버를 계속 갈아 끼우지 않게 하기 위해서입니다. DB까지 보는 `/actuator/health`는 배포 검증(`validate.sh`)에서 씁니다.
 - ALB: internet-facing, 서브넷 2a·2c, `alb-sg`, 리스너 HTTP 80 → 대상 그룹, **idle timeout 180초** (AI 표지 생성)
-- Launch Template: Amazon Linux 2023, t3.small, `ec2-sg`, IAM Role `re-view-ec2`, User data = `user-data.sh`
+- Launch Template: **Ubuntu Server 24.04 LTS (x86_64)**, t3.small, `ec2-sg`, IAM Role `re-view-ec2`, User data = `user-data.sh`
 - Auto Scaling Group: 서브넷 2a·2c, 대상 그룹 연결, **최소 2 · 원하는 2 · 최대 4**, 대상 추적 평균 CPU **50%**, 헬스체크 유형 **ELB**, 유예 기간 300초
 
 ### 6. CodeDeploy
