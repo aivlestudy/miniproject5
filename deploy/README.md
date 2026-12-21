@@ -19,6 +19,10 @@ Spring ─► SNS re-view-events ─► 📧 운영자 (회원가입·완독)
 모니터링
 ALB·ASG·EC2 지표, nginx·Spring 로그 ─► CloudWatch ─경보─► SNS re-view-alarms ─► 📧 팀
 CodePipeline 실패 ─────────────────────────────────────────► SNS re-view-alarms
+
+DB 백업 (매일 04:00)
+EventBridge Scheduler ─► CodeBuild team13-backup ─pg_dump─► S3 (날짜별 덤프, 30일 보관)
+                                                 └─복원─► RDS PostgreSQL 17 (최신본 하나, 퍼블릭)
 ```
 
 nginx가 화면 요청에는 React 파일을, `/api/v1/`과 `/actuator/health` 요청은 같은 서버의 Spring으로 넘깁니다. 화면과 API가 같은 주소라서 프론트는 `/api/v1` 상대경로로 빌드합니다.
@@ -35,6 +39,7 @@ nginx가 화면 요청에는 React 파일을, `/api/v1/`과 `/actuator/health` �
 | `scripts/validate.sh` | nginx를 거쳐 `/actuator/health`(DB 포함)와 React `index.html` 확인 |
 | `cloudwatch-agent.json` | 로그 3개(`/re-view/app`, `nginx-access`, `nginx-error`) + 메모리·디스크 지표 |
 | `user-data.sh` | Launch Template(Ubuntu 24.04): Java 17, nginx, AWS CLI, CloudWatch Agent, CodeDeploy Agent 설치 |
+| `backup/buildspec.yml`, `backup/backup.sh` | 매일 DB 백업: Supabase `public` 스키마 → S3 → RDS 복원 |
 
 ## 설정 순서
 
@@ -115,6 +120,20 @@ ASG가 새 서버를 띄우면 CodeDeploy가 마지막으로 성공한 버전을
 | CWAgent `mem_used_percent` (ASG) | > 85% (10분) |
 | `/re-view/app` 지표 필터 `ERROR` | 5분 합계 > 10 |
 
+### 10. DB 백업: Supabase → S3 → RDS (매일 04:00)
+메인 DB는 Supabase이고, RDS는 매일 갱신되는 사본입니다. Supabase 전용 스키마(auth, storage 등)는 RDS에 없어서 우리 테이블이 있는 `public` 스키마만 백업합니다. 복원은 한 트랜잭션이라, 실패하면 RDS는 전날 사본 그대로 남고 빌드가 실패로 표시됩니다.
+
+| 리소스 | 설정 |
+|---|---|
+| S3 `team13-db-backup-<고유값>` | 퍼블릭 액세스 차단, 수명 주기 규칙: 30일 지난 객체 삭제 |
+| 보안 그룹 `team13-rds-sg` | 인바운드 5432 ← CodeBuild 서울 IP 대역 `13.124.145.16/29`, `3.38.90.8/29`, `3.43.10.128/25` ([ip-ranges.json](https://ip-ranges.amazonaws.com/ip-ranges.json)의 `CODEBUILD`·`ap-northeast-2`) |
+| RDS `team13-backup-db` | PostgreSQL **17** (Supabase와 같은 메이저 버전), db.t4g.micro, gp3 20GB, 단일 AZ, 팀 VPC, **퍼블릭 액세스 예**, `team13-rds-sg` |
+| SSM `/team13/backup` (보안 문자열) | `RDS_URL=postgresql://<RDS 엔드포인트>:5432/postgres?sslmode=require`, `RDS_USERNAME`, `RDS_PASSWORD`, `BACKUP_BUCKET=<버킷 이름>` |
+| CodeBuild `team13-backup` | 소스 GitHub `miniproject5` `main`, buildspec `deploy/backup/buildspec.yml`, Amazon Linux standard 5.0, 역할에 `ssm:GetParameters` (`parameter/team13/env`, `parameter/team13/backup`), `s3:PutObject` (버킷) |
+| EventBridge Scheduler `team13-backup-daily` | `cron(0 4 * * ? *)` 시간대 Asia/Seoul, 대상 CodeBuild `StartBuild` → `team13-backup` |
+
+되살릴 때는 RDS를 그대로 쓰거나, S3의 덤프를 `pg_restore --no-owner --no-privileges -d <DB 주소> re-view-YYYY-MM-DD.dump`로 복원합니다.
+
 ## 확인
 - [ ] `https://xxxx.cloudfront.net` 접속, 로그인, 책 꽂기, 새로고침한 화면 경로, 없는 API 경로가 JSON 404
 - [ ] `http://` 접속이 `https://`로 바뀌고, ALB 주소로 직접 접속하면 막힘
@@ -122,9 +141,11 @@ ASG가 새 서버를 띄우면 CodeDeploy가 마지막으로 성공한 버전을
 - [ ] 헬스체크가 실패하는 버전은 첫 서버에서 멈추고 롤백, `re-view-alarms` 메일
 - [ ] 서버 한 대를 종료해도 서비스가 이어지고 ASG가 새 서버를 채움 (새 서버에도 자동 배포)
 - [ ] 회원가입·완독 메일, AI 표지 생성(`low` 품질)
+- [ ] CodeBuild `team13-backup` 수동 실행 → S3에 덤프 파일, RDS에 테이블 6개
 
 ## 알려진 제한
 - **AI 표지 시간**: Spring·nginx·ALB는 180초까지 기다리지만 CloudFront는 60초입니다. `high` 품질이 60초를 넘으면 504이므로 Service Quotas에서 오리진 응답 제한 시간을 최대 180초로 상향 요청합니다.
 - **CloudFront → ALB 구간은 HTTP**입니다 (도메인이 없어 ALB에 인증서를 붙일 수 없음). 도메인을 연결하면 ACM 인증서로 이 구간도 HTTPS로 바꿉니다.
 - **DB 연결 수**: 서버 최대 4대 × Hikari 3 = 12개이고, Supabase session pooler 한도는 15개입니다. 팀원 로컬 실행까지 같은 DB를 쓰면 넘칠 수 있습니다.
 - CodeBuild 테스트는 운영과 같은 Supabase DB에 연결합니다.
+- **백업 RDS 보안 그룹**은 AWS가 공개한 CodeBuild IP 대역 기준입니다. AWS가 대역을 바꾸면 백업이 연결 시간 초과로 실패하니, 그때 ip-ranges.json을 다시 보고 규칙을 고칩니다.

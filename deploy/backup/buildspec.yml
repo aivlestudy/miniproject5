@@ -1,0 +1,16 @@
+# CodeBuild team13-backup (EventBridge Scheduler가 매일 실행): Supabase → S3 → RDS
+version: 0.2
+
+env:
+  parameter-store:
+    APP_ENV: /team13/env        # Supabase DB_URL, DB_USERNAME, DB_PASSWORD
+    BACKUP_ENV: /team13/backup  # RDS_URL, RDS_USERNAME, RDS_PASSWORD, BACKUP_BUCKET
+
+phases:
+  install:
+    commands:
+      # Supabase가 PostgreSQL 17이라 pg_dump도 17 이상이어야 함
+      - dnf install -y -q postgresql17
+  build:
+    commands:
+      - bash deploy/backup/backup.sh
