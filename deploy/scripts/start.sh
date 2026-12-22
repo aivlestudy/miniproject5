@@ -20,6 +20,12 @@ systemctl daemon-reload
 systemctl enable re-view
 systemctl restart re-view
 
+# 차별화 미션: 이 서버가 준 index.html에 서버 번호(AZ)·인스턴스 ID·사설 IP 표시 → 새로고침마다 ALB가 고른 서버가 보임
+meta() { curl -sf -H "X-aws-ec2-metadata-token: $TOKEN" "http://169.254.169.254/latest/meta-data/$1"; }
+AZ=$(meta placement/availability-zone); INSTANCE_ID=$(meta instance-id); PRIVATE_IP=$(meta local-ipv4)
+INDEX=/var/www/re-view/index.html
+grep -q 'id="server-info"' "$INDEX" || sed -i "s|</body>|<div id=\"server-info\" style=\"position:fixed;right:8px;bottom:8px;z-index:9999;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.65);color:#fff;font:12px monospace;pointer-events:none\">서버 ${AZ##*-} · $INSTANCE_ID · $PRIVATE_IP</div></body>|" "$INDEX"
+
 # Ubuntu nginx 기본 사이트도 default_server라 우리 설정(conf.d/re-view.conf)과 충돌함
 rm -f /etc/nginx/sites-enabled/default
 nginx -t
