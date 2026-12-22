@@ -1,0 +1,11 @@
+version: 0.2
+env:
+  shell: bash
+phases:
+  build:
+    commands:
+      - bash k8s/build-images.sh
+artifacts:
+  base-directory: out
+  files:
+    - k8s/deploy.yaml
