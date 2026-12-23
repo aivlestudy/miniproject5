@@ -9,7 +9,7 @@ class ReViewApplicationTests {
 
 	@Test
 	void contextLoads() {
-    	throw new AssertionError("Team13 Build Failure Test");
+    	
 	}
 
 }
